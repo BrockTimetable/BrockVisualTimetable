@@ -85,7 +85,6 @@ export default function CalendarComponent({
   const { setCourseDetails } = useContext(CourseDetailsContext);
   const { courseColors, setCalendarUpdateHandler, getDefaultColorForCourse } =
     useContext(CourseColorsContext);
-  const [isTruncated, setIsTruncated] = useState(false);
   const [noTimetablesGenerated, setNoTimetablesGenerated] = useState(false);
   const [conflictPresent, setConflictPresent] = useState(false);
   const [noCourses, setNoCourses] = useState(true);
@@ -156,7 +155,6 @@ export default function CalendarComponent({
   // Event bus handling
   useEventBusHandlers({
     setCurrentTimetableIndex,
-    setIsTruncated,
     setTimeslotsOverridden,
     setConflictPresent,
   });
@@ -753,7 +751,6 @@ export default function CalendarComponent({
         ) : (
           <div className="calendar-shell">
             <CalendarNavBar
-              isTruncated={isTruncated}
               noTimetablesGenerated={noTimetablesGenerated}
               timeslotsOverridden={timeslotsOverridden}
               conflictPresent={conflictPresent}

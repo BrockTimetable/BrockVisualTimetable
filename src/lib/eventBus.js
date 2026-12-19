@@ -4,7 +4,7 @@
  * the application to communicate in a decoupled way.
  *
  * Generally, in this application its used for site-wide features like displaying notifications (snackbars, alerts)
- * including generator alerts such as truncations, no timetables, etc where different components need to trigger
+ * including generator alerts such as conflicts and empty results where different components need to trigger
  * and respons to events without direct dependencies.
  */
 

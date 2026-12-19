@@ -231,86 +231,72 @@ describe("timetable correctness evaluation", () => {
     expect(result.signals.conflict).toBeNull();
   });
 
-  for (const [sort, expected] of [
+  it.each([
     ["default", ["2001", "2002", "2003"]],
     ["sortByWaitingTime", ["2003", "2001", "2002"]],
     ["minimizeClassDays", ["2002", "2003", "2001"]],
-  ]) {
-    const verify = sort === "default" ? it : it.fails;
-    verify(
-      `ranks schedules with mixed weekday formatting under ${sort}`,
-      () => {
-        const courses = [
-          course("FIRST", [section("1001", { days: "M TW" })]),
-          course("SECOND", [
-            section("2001", { days: "R" }),
-            section("2002", { days: "W", time: "900-930" }),
-            section("2003", { days: "T", time: "830-900" }),
-          ]),
-        ];
-        const result = runScenario({ courses, sort });
-        expect(validSchedules(result.timetables)).toEqual(
-          expected.map((id) => `1001/${id}`),
-        );
-      },
+  ])(
+    "ranks schedules with mixed weekday formatting under %s",
+    (sort, expected) => {
+      const courses = [
+        course("FIRST", [section("1001", { days: "M TW" })]),
+        course("SECOND", [
+          section("2001", { days: "R" }),
+          section("2002", { days: "W", time: "900-930" }),
+          section("2003", { days: "T", time: "830-900" }),
+        ]),
+      ];
+      const result = runScenario({ courses, sort });
+      expect(validSchedules(result.timetables)).toEqual(
+        expected.map((id) => `1001/${id}`),
+      );
+    },
+  );
+
+  it("returns all 262,144 valid timetables above the former search cap", () => {
+    const workload = workloads.find(({ id }) => id === "cap-rank-days");
+    const result = runScenario({ ...workload, sort: "default" });
+    expect(result.timetables).toHaveLength(8 ** 6);
+    expect(result.metrics.validTimetablesFound).toBe(8 ** 6);
+    expect(result.signals.truncation).toBe(false);
+    expect(result.signals.conflict).toBeNull();
+  });
+
+  it("returns every linked option when one course has more than 50,000 combinations", () => {
+    const options = (count, offset, days, type) =>
+      Array.from({ length: count }, (_, index) =>
+        section(String(offset + index), { days, type }),
+      );
+    const item = course("LINKED", [section("1001")], {
+      labs: options(40, 2000, "T", "LAB"),
+      tutorials: options(40, 3000, "W", "TUT"),
+      seminars: options(32, 4000, "R", "SEM"),
+    });
+    const result = runScenario({ courses: [item] });
+    expect(result.metrics.validTimetablesFound).toBe(40 * 40 * 32);
+    expect(selectedSections(result.timetables[0])).toBe("1001/2000/3000/4000");
+    expect(selectedSections(result.timetables.at(-1))).toBe(
+      "1001/2039/3039/4031",
     );
-  }
+  });
 
-  it.fails(
-    "returns all 262,144 valid timetables above the former search cap",
-    () => {
-      const workload = workloads.find(({ id }) => id === "cap-rank-days");
-      const result = runScenario({ ...workload, sort: "default" });
-      expect(result.timetables).toHaveLength(8 ** 6);
-      expect(result.metrics.validTimetablesFound).toBe(8 ** 6);
-      expect(result.signals.truncation).toBe(false);
-      expect(result.signals.conflict).toBeNull();
-    },
-  );
+  it("finds all valid timetables beyond the former search cap in generation and preview", () => {
+    const workload = workloads.find(({ id }) => id === "solution-after-cap");
+    const result = runScenario(workload);
+    expect(result.timetables).toHaveLength(16 ** 4);
+    expect(result.metrics.validTimetablesFound).toBe(16 ** 4);
+    expect(selectedSections(result.timetables[0])).toBe(
+      workload.knownSolution.join("/"),
+    );
+    expect(result.signals.truncation).toBe(false);
+    expect(result.signals.conflict).toBeNull();
 
-  it.fails(
-    "returns every linked option when one course has more than 50,000 combinations",
-    () => {
-      const options = (count, offset, days, type) =>
-        Array.from({ length: count }, (_, index) =>
-          section(String(offset + index), { days, type }),
-        );
-      const item = course("LINKED", [section("1001")], {
-        labs: options(40, 2000, "T", "LAB"),
-        tutorials: options(40, 3000, "W", "TUT"),
-        seminars: options(32, 4000, "R", "SEM"),
-      });
-      const result = runScenario({ courses: [item] });
-      expect(result.metrics.validTimetablesFound).toBe(40 * 40 * 32);
-      expect(selectedSections(result.timetables[0])).toBe(
-        "1001/2000/3000/4000",
-      );
-      expect(selectedSections(result.timetables.at(-1))).toBe(
-        "1001/2039/3039/4031",
-      );
-    },
-  );
-
-  it.fails(
-    "finds all valid timetables beyond the former search cap in generation and preview",
-    () => {
-      const workload = workloads.find(({ id }) => id === "solution-after-cap");
-      const result = runScenario(workload);
-      expect(result.timetables).toHaveLength(16 ** 4);
-      expect(result.metrics.validTimetablesFound).toBe(16 ** 4);
-      expect(selectedSections(result.timetables[0])).toBe(
-        workload.knownSolution.join("/"),
-      );
-      expect(result.signals.truncation).toBe(false);
-      expect(result.signals.conflict).toBeNull();
-
-      const preview = runScenario({ preview: { courses: workload.courses } });
-      expect(preview.timetables).toHaveLength(16 ** 4);
-      expect(selectedSections(preview.timetables[0])).toBe(
-        workload.knownSolution.join("/"),
-      );
-    },
-  );
+    const preview = runScenario({ preview: { courses: workload.courses } });
+    expect(preview.timetables).toHaveLength(16 ** 4);
+    expect(selectedSections(preview.timetables[0])).toBe(
+      workload.knownSolution.join("/"),
+    );
+  });
 
   it("previews additional courses and pins without modifying results, inputs, or UI signals", () => {
     loadScenario({

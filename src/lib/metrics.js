@@ -71,7 +71,6 @@ export const trackScheduleGenerated = ({
   resultCount,
   sortOption,
   hasResults,
-  isTruncated,
 }) => {
   if (!isAnalyticsEnabled) return;
 
@@ -84,7 +83,6 @@ export const trackScheduleGenerated = ({
       result_count: resultCount,
       sort_option: sortOption,
       has_results: hasResults,
-      is_truncated: isTruncated,
     }),
   );
 };
@@ -104,17 +102,6 @@ export const trackCalendarExportCompleted = ({
       export_path: "ics_download",
     }),
   );
-};
-
-export const trackTruncationWarning = () => {
-  if (!isAnalyticsEnabled) return;
-
-  initializeAnalytics();
-  ReactGA.event("schedule_generated", {
-    trigger: "truncation_warning",
-    is_truncated: true,
-    has_results: true,
-  });
 };
 
 export const trackWebMcpAvailable = () => {

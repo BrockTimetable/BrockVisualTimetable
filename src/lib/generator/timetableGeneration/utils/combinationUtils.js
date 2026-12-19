@@ -5,40 +5,14 @@ import {
 } from "./filterUtils";
 import { getBaseComponentId } from "./componentIDUtils";
 import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
-import { emitTruncationWarning } from "./UIEventsUtils";
 
-const maxComboThreshold = 50000;
-
-export const cartesianProduct = (arrays) => {
-  if (arrays.some((arr) => arr.length === 0)) return [];
-  if (arrays.length === 1) return arrays[0].map((item) => [item]);
-
-  const totalPossible = arrays.reduce((acc, arr) => acc * arr.length, 1);
-  if (totalPossible > maxComboThreshold) {
-    return [];
-  }
-
-  let result = [[]];
-  let total = 0;
-
-  for (const array of arrays) {
-    const temp = new Array(result.length * array.length);
-    let tempIndex = 0;
-
-    for (const item of array) {
-      for (const combination of result) {
-        temp[tempIndex++] = [...combination, item];
-        total++;
-        if (total >= maxComboThreshold) {
-          return temp.slice(0, tempIndex);
-        }
-      }
+function* linkedOptions(labs, tutorials, seminars) {
+  for (const seminar of seminars) {
+    for (const tutorial of tutorials) {
+      for (const lab of labs) yield [lab, tutorial, seminar];
     }
-    result = temp.slice(0, tempIndex);
   }
-
-  return result;
-};
+}
 
 export const generateSingleCourseCombinations = (
   course,
@@ -47,6 +21,7 @@ export const generateSingleCourseCombinations = (
     pinnedComponents = getPinnedComponents(),
     emitOverride = true,
     markPinned = true,
+    combineSecondaries = linkedOptions,
   } = {},
 ) => {
   const durationFilter = pinnedComponents.find((p) => {
@@ -176,63 +151,32 @@ export const generateSingleCourseCombinations = (
       return;
     }
 
-    const combinations = cartesianProduct([
-      validLabsForMainComponent.length > 0 ? validLabsForMainComponent : [null],
-      validTutorialsForMainComponent.length > 0
-        ? validTutorialsForMainComponent
-        : [null],
-      validSeminarsForMainComponent.length > 0
-        ? validSeminarsForMainComponent
-        : [null],
-    ]);
+    const labOptions = validLabsForMainComponent.length
+      ? validLabsForMainComponent
+      : [null];
+    const tutorialOptions = validTutorialsForMainComponent.length
+      ? validTutorialsForMainComponent
+      : [null];
+    const seminarOptions = validSeminarsForMainComponent.length
+      ? validSeminarsForMainComponent
+      : [null];
 
-    combinations.forEach(([lab, tutorial, seminar]) => {
+    for (const [lab, tutorial, seminar] of combineSecondaries(
+      labOptions,
+      tutorialOptions,
+      seminarOptions,
+    )) {
       const courseCombination = {
         courseCode: course.courseCode,
         mainComponents: mainComponentGroup,
         secondaryComponents: { lab, tutorial, seminar },
       };
-
       if (course.courseName) {
         courseCombination.courseName = course.courseName;
       }
-
-      singleCourseCombinations.push({
-        ...courseCombination,
-      });
-    });
+      singleCourseCombinations.push(courseCombination);
+    }
   });
 
   return singleCourseCombinations;
-};
-
-export const generateTimetableCombinations = (
-  courseCombinations,
-  performanceMetrics,
-  { onTruncate = emitTruncationWarning } = {},
-) => {
-  let results = [];
-  let count = 0;
-
-  const generate = (prefix, arrays) => {
-    if (arrays.length === 0) {
-      results.push(prefix);
-      count++;
-      performanceMetrics.totalCombinationsProcessed++;
-      if (count >= maxComboThreshold) {
-        onTruncate();
-        return false;
-      }
-      return true;
-    }
-
-    const [first, ...rest] = arrays;
-    for (const item of first) {
-      if (!generate([...prefix, item], rest)) return false;
-    }
-    return true;
-  };
-
-  generate([], courseCombinations);
-  return results;
 };

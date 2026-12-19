@@ -41,6 +41,7 @@ import {
 import {
   setBlockedTimeSlots,
   reinitializeTimeSlots,
+  getTimeSlots,
 } from "@/lib/generator/timeSlots";
 import { getCourse } from "@/lib/generator/fetchData";
 import {
@@ -52,6 +53,7 @@ import {
   getVisibleTimetables,
   getVisibleTimetableSignature,
 } from "@/components/generator/Calendar/utils/calendarViewUtils";
+import { resolveLegacyLinkSelection } from "@/lib/generator/timetableGeneration/legacyLinkSelection";
 import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
 import {
   removeAddedCourse,
@@ -474,8 +476,21 @@ function GeneratorPageContent() {
         return;
       }
 
-      const restored = restoreSelectionFromArray(result, state, savedRange);
-      if (!restored && state.selection) {
+      const selection =
+        state.v < 4
+          ? resolveLegacyLinkSelection({
+              courses: Object.values(getCourseData()),
+              timeSlots: getTimeSlots(),
+              pins: getPinnedComponents(),
+              sort,
+              range: savedRange,
+              index: state.i ?? 0,
+            })
+          : state.selection;
+      const restored = selection
+        ? restoreSelectionFromArray(result, { ...state, selection }, savedRange)
+        : null;
+      if (!restored && (state.v < 4 || state.selection)) {
         enqueueSnackbar(
           "The saved sections could not be restored together. Showing available timetables for these courses.",
           { variant: "warning" },
