@@ -20,6 +20,16 @@ export const calculateNavigationDate = (startDate) => {
   return navigationDate;
 };
 
+export function getDurationViewRange(duration) {
+  const startUnix = Number(duration?.split("-")[0]);
+  if (!Number.isFinite(startUnix) || startUnix <= 0) return null;
+  const start = calculateNavigationDate(new Date(startUnix * 1000));
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  return { start, end };
+}
+
 const getViewRangeSeconds = (viewRange) => {
   if (!viewRange?.start || !viewRange?.end) {
     return null;

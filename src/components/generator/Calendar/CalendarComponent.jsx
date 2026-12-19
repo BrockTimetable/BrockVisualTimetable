@@ -49,6 +49,7 @@ import { useTouchEvents } from "./hooks/useTouchEvents.js";
 import { useEventBusHandlers } from "./hooks/useEventBusHandlers.js";
 import {
   calculateNavigationDate,
+  getDurationViewRange,
   getCalendarViewNotificationMessage,
   getVisibleTimetables,
 } from "./utils/calendarViewUtils.js";
@@ -68,6 +69,7 @@ export default function CalendarComponent({
   setCurrentTimetableIndex,
   onTimeBlockChange,
   term,
+  onDisplayedTimetableChange,
 }) {
   const { enqueueSnackbar } = useSnackbar();
   const calendarRef = React.useRef(null);
@@ -99,10 +101,20 @@ export default function CalendarComponent({
   const [selectionPreviewEvents, setSelectionPreviewEvents] = useState([]);
   const selectionPreviewKeyRef = React.useRef("");
 
+  const expectedViewStart =
+    getDurationViewRange(selectedDuration)?.start.getTime();
+  const viewMatchesDuration =
+    !expectedViewStart || viewRange?.start.getTime() === expectedViewStart;
   const visibleTimetables = useMemo(
-    () => getVisibleTimetables(timetables, viewRange),
-    [timetables, viewRange],
+    () =>
+      viewMatchesDuration
+        ? getVisibleTimetables(timetables, viewRange)
+        : timetables,
+    [timetables, viewRange, viewMatchesDuration],
   );
+  const displayedTimetable = viewMatchesDuration
+    ? (visibleTimetables[currentTimetableIndex] ?? null)
+    : null;
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
       return events;
@@ -329,6 +341,21 @@ export default function CalendarComponent({
   useEffect(() => {
     updateCalendarEvents();
   }, [currentTimetableIndex, visibleTimetables, updateCalendarEvents]);
+
+  useEffect(() => {
+    onDisplayedTimetableChange?.({
+      source: timetables,
+      duration: selectedDuration,
+      index: currentTimetableIndex,
+      timetable: displayedTimetable,
+    });
+  }, [
+    onDisplayedTimetableChange,
+    timetables,
+    selectedDuration,
+    currentTimetableIndex,
+    displayedTimetable,
+  ]);
 
   useEffect(() => {
     if (!selectedDuration) {
@@ -837,4 +864,5 @@ CalendarComponent.propTypes = {
   setCurrentTimetableIndex: PropTypes.func.isRequired,
   onTimeBlockChange: PropTypes.func.isRequired,
   term: PropTypes.string,
+  onDisplayedTimetableChange: PropTypes.func,
 };

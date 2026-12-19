@@ -26,14 +26,21 @@ const copyToClipboard = async (text) => {
   }
 };
 
-export default function ShareTimetableButton({ timetables, onShareComplete }) {
+export default function ShareTimetableButton({
+  timetables,
+  pending = false,
+  onShareComplete,
+}) {
   const { enqueueSnackbar } = useSnackbar();
 
   // The URL only encodes a shareable snapshot once a real timetable exists.
   const canShare =
-    timetables.length > 0 && (timetables[0]?.courses?.length ?? 0) > 0;
+    !pending &&
+    timetables.length > 0 &&
+    (timetables.at(0)?.courses?.length ?? 0) > 0;
 
   const handleShare = async () => {
+    if (!canShare) return;
     const timetableUrl = window.location.href;
     try {
       await copyToClipboard(timetableUrl);
@@ -69,7 +76,9 @@ export default function ShareTimetableButton({ timetables, onShareComplete }) {
       title={
         canShare
           ? "Copy a link to this exact timetable"
-          : "Add a course to create a shareable timetable"
+          : pending
+            ? "Wait for the timetable to update"
+            : "Add a course to create a shareable timetable"
       }
     >
       <Share2 />
@@ -80,5 +89,6 @@ export default function ShareTimetableButton({ timetables, onShareComplete }) {
 
 ShareTimetableButton.propTypes = {
   timetables: PropTypes.array.isRequired,
+  pending: PropTypes.bool,
   onShareComplete: PropTypes.func,
 };

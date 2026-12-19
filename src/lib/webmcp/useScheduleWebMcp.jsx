@@ -247,6 +247,7 @@ export function useScheduleWebMcp({
       addedCourses: stateRef.current.addedCourses,
       sortOption: stateRef.current.sortOption,
       currentTimetableIndex,
+      currentTimetable: stateRef.current.timetables[currentTimetableIndex],
       timetableType: stateRef.current.timetableType,
       term: stateRef.current.term,
       timeBlockEvents: getTimeBlockEvents(),
