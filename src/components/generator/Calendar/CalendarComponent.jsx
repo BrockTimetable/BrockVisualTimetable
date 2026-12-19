@@ -51,8 +51,8 @@ import {
   calculateNavigationDate,
   getDurationViewRange,
   getCalendarViewNotificationMessage,
-  getVisibleTimetables,
 } from "./utils/calendarViewUtils.js";
+import { useVisibleTimetables } from "./hooks/useVisibleTimetables";
 import { buildSelectionPreviewEvents } from "./utils/selectionUtils.js";
 import { getFullCalendarConfig } from "./utils/calendarConfigUtils.js";
 import MultiLineSnackbar from "@/components/sitewide/MultiLineSnackbar";
@@ -69,6 +69,7 @@ export default function CalendarComponent({
   setCurrentTimetableIndex,
   onTimeBlockChange,
   term,
+  generationPending = false,
   onDisplayedTimetableChange,
 }) {
   const { enqueueSnackbar } = useSnackbar();
@@ -85,7 +86,6 @@ export default function CalendarComponent({
   const { setCourseDetails } = useContext(CourseDetailsContext);
   const { courseColors, setCalendarUpdateHandler, getDefaultColorForCourse } =
     useContext(CourseColorsContext);
-  const [noTimetablesGenerated, setNoTimetablesGenerated] = useState(false);
   const [conflictPresent, setConflictPresent] = useState(false);
   const [noCourses, setNoCourses] = useState(true);
   const [timeslotsOverridden, setTimeslotsOverridden] = useState(false);
@@ -100,20 +100,20 @@ export default function CalendarComponent({
   const [selectionPreviewEvents, setSelectionPreviewEvents] = useState([]);
   const selectionPreviewKeyRef = React.useRef("");
 
+  const { results: visibleTimetables, pending: viewPending } =
+    useVisibleTimetables(timetables, viewRange);
   const expectedViewStart =
     getDurationViewRange(selectedDuration)?.start.getTime();
-  const viewMatchesDuration =
-    !expectedViewStart || viewRange?.start.getTime() === expectedViewStart;
-  const visibleTimetables = useMemo(
-    () =>
-      viewMatchesDuration
-        ? getVisibleTimetables(timetables, viewRange)
-        : timetables,
-    [timetables, viewRange, viewMatchesDuration],
-  );
-  const displayedTimetable = viewMatchesDuration
-    ? (visibleTimetables[currentTimetableIndex] ?? null)
-    : null;
+  const displayedTimetable =
+    viewPending ||
+    (expectedViewStart && viewRange?.start.getTime() !== expectedViewStart)
+      ? null
+      : (visibleTimetables.at(currentTimetableIndex) ?? null);
+  const noTimetablesGenerated =
+    !generationPending &&
+    !viewPending &&
+    !visibleTimetables.at(0)?.courses.length &&
+    Object.keys(getCourseData()).length > 0;
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
       return events;
@@ -193,6 +193,7 @@ export default function CalendarComponent({
   useEffect(() => {
     if (
       visibleTimetables.length === 0 ||
+      viewPending ||
       durationNavigationPendingRef.current
     ) {
       return;
@@ -200,7 +201,12 @@ export default function CalendarComponent({
     if (currentTimetableIndex >= visibleTimetables.length) {
       setCurrentTimetableIndex(0);
     }
-  }, [currentTimetableIndex, visibleTimetables, setCurrentTimetableIndex]);
+  }, [
+    currentTimetableIndex,
+    visibleTimetables,
+    setCurrentTimetableIndex,
+    viewPending,
+  ]);
 
   const handleLast = useCallback(() => {
     if (visibleTimetables.length === 0) return;
@@ -221,9 +227,9 @@ export default function CalendarComponent({
     // Ensure all courses have colors
     if (
       currentTimetables.length > 0 &&
-      currentTimetables[0].courses.length > 0
+      currentTimetables.at(0).courses.length > 0
     ) {
-      currentTimetables[0].courses.forEach((course) => {
+      currentTimetables.at(0).courses.forEach((course) => {
         const courseCode = course.courseCode;
         if (!currentColors[courseCode]) {
           currentColors[courseCode] = getDefaultColorForCourse(courseCode);
@@ -233,10 +239,10 @@ export default function CalendarComponent({
 
     if (
       currentTimetables.length > 0 &&
-      currentTimetables[0].courses.length > 0
+      currentTimetables.at(0).courses.length > 0
     ) {
       setNoCourses(false);
-      const timetable = currentTimetables[selectedIndex];
+      const timetable = currentTimetables.at(selectedIndex);
 
       // Check if any courses have weekend classes
       const hasWeekendClasses = checkForWeekendClasses(timetable);
@@ -252,7 +258,6 @@ export default function CalendarComponent({
 
       setCourseDetails(courseDetails);
       setEvents(newEvents);
-      setNoTimetablesGenerated(false);
     } else {
       setNoCourses(true);
       const newEvents = createCalendarEvents(
@@ -262,14 +267,12 @@ export default function CalendarComponent({
       );
       setCourseDetails([]);
       setEvents(newEvents);
-      setNoTimetablesGenerated(Object.keys(getCourseData()).length > 0);
     }
   }, [
     getDefaultColorForCourse,
     setCourseDetails,
     setEvents,
     setNoCourses,
-    setNoTimetablesGenerated,
     setCurrentTimetableIndex,
   ]);
 
@@ -642,7 +645,10 @@ export default function CalendarComponent({
   };
 
   const showBlankState =
-    noCourses && !noTimetablesGenerated && getTimeBlockEvents().length === 0;
+    noCourses &&
+    !generationPending &&
+    !noTimetablesGenerated &&
+    getTimeBlockEvents().length === 0;
 
   const handleSelect = (selectInfo) => {
     clearSelectionPreview();
@@ -851,7 +857,8 @@ export default function CalendarComponent({
 }
 
 CalendarComponent.propTypes = {
-  timetables: PropTypes.array.isRequired,
+  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
+    .isRequired,
   setTimetables: PropTypes.func.isRequired,
   selectedDuration: PropTypes.string.isRequired,
   setSelectedDuration: PropTypes.func.isRequired,
@@ -861,5 +868,6 @@ CalendarComponent.propTypes = {
   setCurrentTimetableIndex: PropTypes.func.isRequired,
   onTimeBlockChange: PropTypes.func.isRequired,
   term: PropTypes.string,
+  generationPending: PropTypes.bool,
   onDisplayedTimetableChange: PropTypes.func,
 };

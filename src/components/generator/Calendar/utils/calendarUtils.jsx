@@ -255,7 +255,7 @@ export const prepareCoursesForTimeline = (
       timetables &&
       timetables.length > 0 &&
       currentTimetableIndex < timetables.length
-        ? timetables[currentTimetableIndex]
+        ? timetables.at(currentTimetableIndex)
         : null;
 
     const coursesData = getCourseData();
