@@ -49,6 +49,7 @@ import { useTouchEvents } from "./hooks/useTouchEvents.js";
 import { useEventBusHandlers } from "./hooks/useEventBusHandlers.js";
 import {
   calculateNavigationDate,
+  getDurationViewRange,
   getCalendarViewNotificationMessage,
   getVisibleTimetables,
 } from "./utils/calendarViewUtils.js";
@@ -68,6 +69,7 @@ export default function CalendarComponent({
   setCurrentTimetableIndex,
   onTimeBlockChange,
   term,
+  onDisplayedTimetableChange,
 }) {
   const { enqueueSnackbar } = useSnackbar();
   const calendarRef = React.useRef(null);
@@ -103,6 +105,12 @@ export default function CalendarComponent({
     () => getVisibleTimetables(timetables, viewRange),
     [timetables, viewRange],
   );
+  const expectedViewStart =
+    getDurationViewRange(selectedDuration)?.start.getTime();
+  const displayedTimetable =
+    expectedViewStart && viewRange?.start.getTime() !== expectedViewStart
+      ? null
+      : (visibleTimetables[currentTimetableIndex] ?? null);
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
       return events;
@@ -329,6 +337,21 @@ export default function CalendarComponent({
   useEffect(() => {
     updateCalendarEvents();
   }, [currentTimetableIndex, visibleTimetables, updateCalendarEvents]);
+
+  useEffect(() => {
+    onDisplayedTimetableChange?.({
+      source: timetables,
+      duration: selectedDuration,
+      index: currentTimetableIndex,
+      timetable: displayedTimetable,
+    });
+  }, [
+    onDisplayedTimetableChange,
+    timetables,
+    selectedDuration,
+    currentTimetableIndex,
+    displayedTimetable,
+  ]);
 
   useEffect(() => {
     if (!selectedDuration) {
@@ -837,4 +860,5 @@ CalendarComponent.propTypes = {
   setCurrentTimetableIndex: PropTypes.func.isRequired,
   onTimeBlockChange: PropTypes.func.isRequired,
   term: PropTypes.string,
+  onDisplayedTimetableChange: PropTypes.func,
 };

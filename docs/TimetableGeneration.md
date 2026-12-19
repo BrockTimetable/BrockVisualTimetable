@@ -47,6 +47,10 @@ The benchmark independently checks overlaps in every program result the generato
 
 The reference run uses deployed revision `726e94c` and the fixtures in this change. The independent audit found 3,821 schedules labeled clash-free with a meeting overlap across three Brock workloads. The synthetic case with all solutions beyond the 50,000-candidate cutoff returned zero valid schedules. Known failures are marked as expected until the generator changes land.
 
+### Shared links
+
+New links store the selected section IDs separately from the user's pins. Opening a link selects those sections even if their position changes. Older links resolve against the deployed generator's result order and are upgraded after opening. The calendar warns before showing alternatives if the saved sections can no longer be restored together.
+
 ## timetableGeneration Directory
 
 The timetableGeneration directory is the location within the project that strictly only holds all the code necessary to generate timetables. Timetable generation code is the code that actually creates the valid set of combinations of courses. It does NOT include things like creating the events in the calendar or adding them.

@@ -12,6 +12,7 @@ export default function InputFormBottomComponent({
   sortOption,
   showCourses = true,
   showExportOptions = true,
+  shareExportPending = false,
   onShareComplete,
   onExportComplete,
 }) {
@@ -37,6 +38,7 @@ export default function InputFormBottomComponent({
         <ExportOptions
           timetables={timetables}
           durations={durations}
+          sharePending={shareExportPending}
           onShareComplete={onShareComplete}
           onExportComplete={onExportComplete}
         />
@@ -54,6 +56,7 @@ InputFormBottomComponent.propTypes = {
   sortOption: PropTypes.string.isRequired,
   showCourses: PropTypes.bool,
   showExportOptions: PropTypes.bool,
+  shareExportPending: PropTypes.bool,
   onShareComplete: PropTypes.func,
   onExportComplete: PropTypes.func,
 };
