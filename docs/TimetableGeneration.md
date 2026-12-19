@@ -34,6 +34,23 @@ Calendar deduplication, export variant counts, and WebMCP preference ranking run
 
 Shared links store the selected section IDs separately from the user's pins. For older links that only store a position, a worker resolves that position using the deployed generator's ordering and candidate limit. The current generator then selects those sections if they still form an available timetable. If the sections can no longer be restored together, the calendar opens the available results and displays a warning.
 
+### Lean reference model
+
+Install [Lean with Elan](https://lean-lang.org/install/) and make `lake` available on your PATH. The [verification project](../verification/timetable/lean-toolchain) pins its own toolchain and uses the Lean standard library.
+
+```sh
+npm run eval:timetable:lean
+npm run eval:timetable:lean -- --case solution-after-cap
+```
+
+The command compiles the [Lean model and proofs](../verification/timetable/BrockTimetable.lean) and compares its ordered valid schedules and fallback ties against the JavaScript search on the benchmark workloads. Each choice is identified by its index in its course group, so the comparison also checks counts and ordering when two choices have the same meeting times.
+
+- `mem_solve_iff` proves that a timetable appears in the reference results exactly when it chooses one eligible option per course and has no internal or cross-course meeting clashes.
+- `mem_leastConflicting_iff` proves that the fallback contains every eligible timetable tied at the lowest positive cross-course clash count.
+- The [CLI](../verification/timetable/Main.lean) independently reads raw meeting days, times, and dates. It checks half-open clock intervals and inclusive date ranges, and includes a regression for Brock's `M WR` format.
+
+The comparison takes eligible section groups from the production preprocessor, after section linking, pins, duration filters, and time blocks. The proofs cover the Lean search and fallback on those groups. The regular JavaScript eval covers preprocessing, user-selected ranking, and calendar integration.
+
 ### Brock program workloads
 
 The Fall 2026 and Winter 2027 workloads use representative first-year course choices from the program calendar and published Fall/Winter section records. They include core courses and sample context credits or electives. The course lists represent possible student choices. Seat availability, individual registration, and section restrictions are outside the snapshot.
