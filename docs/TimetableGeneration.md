@@ -2,6 +2,51 @@
 
 This document explains how timetable generation works in this project. It is the major and critical part of the project and as such has its own documentation separate from the rest of the project.
 
+## Evaluating changes
+
+Use the repository's Node version (`.nvmrc`) and install dependencies with `npm ci`.
+
+```sh
+npm run eval:timetable
+npm run bench:timetable -- --out .codex/timetable-eval/baseline.json
+```
+
+The correctness suite runs the original regression tests and checks exact schedule sets against an independent half-hour occupancy oracle for 300 small catalogs. It also covers linked components, pins, blocks and overrides, sorting, conflict fallback, complete searches above the former cap, and preview isolation.
+
+After modifying the solver, run the correctness suite again and compare performance on the same machine and Node version.
+
+```sh
+npm run eval:timetable
+npm run bench:timetable -- --baseline .codex/timetable-eval/baseline.json --out .codex/timetable-eval/after.json
+```
+
+Use `--list` to see the workloads. Repeat `--case ID` to select multiple cases. For example, `npm run bench:timetable -- --case cap-rank-waiting --samples 25` runs only the wait-time ranking workload.
+
+Each workload runs three warm-ups and 15 measured runs by default. The report saves raw timings, median and 95th percentile latency, the machine and revision, and the candidate and result counts. It times the generator in Node using the application's entry points. Fixture setup, fetching, application startup, and calendar rendering are outside the timed window. Preview results have no public processed-candidate counter.
+
+A comparison marks changes to the workload input and to the ordered schedule results or warning flags. Review an output change before interpreting a time improvement. The `solution-after-cap` fixture has 65,536 valid schedules past the former 50,000-candidate cap, so a comparison with the capped baseline reports an output change. The deployed generator stops after 50,000 candidates.
+
+### Brock program workloads
+
+The Fall 2026 and Winter 2027 workloads use representative first-year course choices from the program calendar and published Fall/Winter section records. They include core courses and sample context credits or electives. The course lists represent possible student choices. Seat availability, individual registration, and section restrictions are outside the snapshot.
+
+| Program                 | Published course requirements                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| Computer Science        | [BSc Honours, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10355)             |
+| Business Administration | [BBA, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10189)                     |
+| Kinesiology             | [BKin, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10124)                    |
+| Psychology              | [BA Comprehensive Stream, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10175) |
+| Biological Sciences     | [BSc Honours, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10331)             |
+| Nursing                 | [BScN, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10130)                    |
+
+The [section snapshot](../src/lib/generator/timetableGeneration/__eval__/fixtures/brock-fall-winter-2026.csv) was retrieved December 19, 2026 from [BrockTimetable's public Fall/Winter data](https://brocktimetable.connorbernard.com/api/getCourse?courseCode=COSC1P02&timetableType=UG&session=FW), which showed a [December 6 import](https://brocktimetable.connorbernard.com/api/dataAge?timetableType=UG&session=FW). It retains all sections and meeting rows for each selected duration, including both terms of the full-year Psychology course, and omits instructor names. [Brock Registrar timetable](https://brocku.ca/guides-and-timetables/timetables/)
+
+The benchmark independently checks overlaps in every program result the generator labels valid. That audit runs after timing and reports how many schedules have missed clashes, plus an example pair. The Biology Physics variant exercises an unavoidable published clash between BIOL 1P96 and PHYS 1P91. Three regression specs cover clashes involving mixed weekday formats such as `M WR` and `TW F`.
+
+### Deployed baseline
+
+The reference run uses deployed revision `726e94c` and the fixtures in this change. The independent audit found 3,821 schedules labeled clash-free with a meeting overlap across three Brock workloads. The synthetic case with all solutions beyond the 50,000-candidate cutoff returned zero valid schedules. Known failures are marked as expected until the generator changes land.
+
 ## timetableGeneration Directory
 
 The timetableGeneration directory is the location within the project that strictly only holds all the code necessary to generate timetables. Timetable generation code is the code that actually creates the valid set of combinations of courses. It does NOT include things like creating the events in the calendar or adding them.
