@@ -101,16 +101,20 @@ export default function CalendarComponent({
   const [selectionPreviewEvents, setSelectionPreviewEvents] = useState([]);
   const selectionPreviewKeyRef = React.useRef("");
 
-  const visibleTimetables = useMemo(
-    () => getVisibleTimetables(timetables, viewRange),
-    [timetables, viewRange],
-  );
   const expectedViewStart =
     getDurationViewRange(selectedDuration)?.start.getTime();
-  const displayedTimetable =
-    expectedViewStart && viewRange?.start.getTime() !== expectedViewStart
-      ? null
-      : (visibleTimetables[currentTimetableIndex] ?? null);
+  const viewMatchesDuration =
+    !expectedViewStart || viewRange?.start.getTime() === expectedViewStart;
+  const visibleTimetables = useMemo(
+    () =>
+      viewMatchesDuration
+        ? getVisibleTimetables(timetables, viewRange)
+        : timetables,
+    [timetables, viewRange, viewMatchesDuration],
+  );
+  const displayedTimetable = viewMatchesDuration
+    ? (visibleTimetables[currentTimetableIndex] ?? null)
+    : null;
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
       return events;
