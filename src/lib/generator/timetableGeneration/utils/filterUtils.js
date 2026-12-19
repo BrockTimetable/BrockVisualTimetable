@@ -3,6 +3,7 @@ import {
   timeToSlot,
   isSlotAvailable,
   calculateBlockedPercentage,
+  parseMeetingDays,
 } from "./timeUtils";
 import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
 import { emitTimetableOverridden } from "./UIEventsUtils";
@@ -36,9 +37,7 @@ export const filterComponentsAgainstTimeSlots = (
       const [startSlot, endSlot] = time
         .split("-")
         .map((t) => timeToSlot(t.trim()));
-      const daysArray = days.replace(/\s/g, "").split("");
-
-      for (const day of daysArray) {
+      for (const day of parseMeetingDays(days)) {
         if (!isSlotAvailable(timeSlots, day, startSlot, endSlot)) {
           isGroupBlocked = true;
           blockedPercentage += calculateBlockedPercentage(component, timeSlots);

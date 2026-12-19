@@ -12,7 +12,6 @@ function MobileCalendarNavBar() {
 
   return (
     <CalendarNavBar
-      isTruncated={false}
       noTimetablesGenerated={false}
       timeslotsOverridden={false}
       conflictPresent={false}
