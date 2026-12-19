@@ -1,0 +1,7 @@
+name = "brock-timetable"
+version = "0.1.0"
+defaultTargets = ["BrockTimetable"]
+
+[[lean_lib]]
+name = "BrockTimetable"
+
