@@ -12,7 +12,9 @@
     "build": "vite build",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "eval:timetable": "vitest run src/lib/generator/timetableGeneration/__tests__",
+    "bench:timetable": "node scripts/benchmark-timetable.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
