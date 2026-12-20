@@ -18,14 +18,18 @@ import { resolveLegacyLinkSelection } from "../legacyLinkSelection";
 import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
 import { requestWorker } from "../timetableWorkerClient";
 
-function generateBoth(id) {
+function generateBoth(id, sort) {
   const workload = workloads.find((entry) => entry.id === id);
-  const { timetables: expected } = runScenario(workload);
+  const sortOption = sort ?? workload.sort;
+  const { timetables: expected } = runScenario({
+    ...workload,
+    sort: sortOption,
+  });
   const packed = generatePacked({
     courses: structuredClone(Object.values(getCourseData())),
     pins: getPinnedComponents(),
     timeSlots: getTimeSlots(),
-    sort: workload.sort,
+    sort: sortOption,
   });
   return { expected, ...packed };
 }
@@ -125,6 +129,19 @@ describe("worker timetable results", () => {
     expect(query.matchingCount).toBe(ranked.length);
     expect([...query.indices]).toEqual(ranked.map(({ id }) => id));
   });
+
+  it.each(["sortByWaitingTime", "minimizeClassDays"])(
+    "preserves the full ordering and ties for %s",
+    (sort) => {
+      const { expected, data } = generateBoth("brock-four-courses", sort);
+      expect(data.length).toBe(expected.length);
+      expect(
+        Array.from({ length: data.length }, (_, index) =>
+          timetableSelectionKey(timetableAt(data, index)),
+        ),
+      ).toEqual(expected.map(timetableSelectionKey));
+    },
+  );
 
   it("terminates an obsolete worker and ignores its late response", async () => {
     const terminate = vi.fn();

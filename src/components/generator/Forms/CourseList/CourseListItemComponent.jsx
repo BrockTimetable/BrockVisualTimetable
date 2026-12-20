@@ -2,6 +2,7 @@ import { useContext, useEffect } from "react";
 import PropTypes from "prop-types";
 import { ChevronDown, Palette, Trash2 } from "lucide-react";
 import { CourseColorsContext } from "@/lib/contexts/generator/CourseColorsContext";
+import { getCourseData } from "@/lib/generator/courseData";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -41,6 +42,8 @@ export default function CourseListItemComponent({
     initializeCourseColor,
   } = useContext(CourseColorsContext);
   const courseCode = course.split(" ")[0] + course.split(" ")[1];
+  const courseName =
+    getCourseData()[courseCode]?.courseName || courseDetail?.courseName;
 
   useEffect(() => {
     if (!courseColors[courseCode]) initializeCourseColor(courseCode);
@@ -105,12 +108,12 @@ export default function CourseListItemComponent({
                   >
                     {course}
                   </span>
-                  {courseDetail?.courseName && (
+                  {courseName && (
                     <span
                       className="workspace-body block whitespace-normal break-words text-muted-foreground"
-                      title={courseDetail.courseName}
+                      title={courseName}
                     >
-                      {courseDetail.courseName}
+                      {courseName}
                     </span>
                   )}
                 </span>

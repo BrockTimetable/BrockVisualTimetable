@@ -5,6 +5,7 @@ import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
 import { getTimeSlots } from "@/lib/generator/timeSlots";
 import { course, section, workloads } from "../__eval__/catalogs";
 import { loadScenario, runScenario } from "../__eval__/runScenario";
+import { createTimetableScorer } from "../utils/sortUtils";
 import {
   generateTimetables,
   getGenerationPerformance,
@@ -117,6 +118,35 @@ describe("timetable correctness evaluation", () => {
       }
     },
   );
+
+  it("preserves class-gap scoring when meetings start at the same time", () => {
+    const score = createTimetableScorer("sortByWaitingTime");
+    const early = {
+      courseCode: "EARLY",
+      mainComponents: [section("1001", { days: "M", time: "800-900" })],
+      secondaryComponents: {},
+    };
+    const short = {
+      courseCode: "SHORT",
+      mainComponents: [section("2001", { days: "M", time: "1000-1100" })],
+      secondaryComponents: {},
+    };
+    const long = {
+      courseCode: "LONG",
+      mainComponents: [section("3001", { days: "M", time: "1000-1200" })],
+      secondaryComponents: {},
+    };
+
+    expect(score([early, short, long])).toEqual({
+      waitingTime: 0,
+      classDays: 1,
+    });
+    expect(score([early, long, short])).toEqual({
+      waitingTime: -60,
+      classDays: 1,
+    });
+    expect(score([early])).toEqual({ waitingTime: 0, classDays: 1 });
+  });
 
   it("keeps all meetings in a main section and selects linked labs, tutorials, and seminars", () => {
     const item = course(

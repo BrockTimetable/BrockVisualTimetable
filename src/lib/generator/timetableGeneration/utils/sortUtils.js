@@ -13,14 +13,42 @@ function getClassDays(course, readDays) {
   );
 }
 
+function calculateDayGap(slots) {
+  if (slots.length < 2) return 0;
+
+  let firstStart = Infinity;
+  let lastStart = -Infinity;
+  let lastEnd = 0;
+  let occupiedSlots = 0;
+  for (const { startSlot, endSlot } of slots) {
+    firstStart = Math.min(firstStart, startSlot);
+    if (startSlot >= lastStart) {
+      lastStart = startSlot;
+      lastEnd = endSlot;
+    }
+    occupiedSlots += endSlot - startSlot;
+  }
+
+  // Summing the adjacent gaps equals the day's span minus the total meeting
+  // time. For equal starts, the last meeting follows the original stable sort.
+  if (Number.isFinite(occupiedSlots)) {
+    return (lastEnd - firstStart - occupiedSlots) * 30;
+  }
+
+  // Preserve the existing comparison for incomplete time slots.
+  slots.sort((a, b) => a.startSlot - b.startSlot);
+  let minutes = 0;
+  for (let index = 1; index < slots.length; index++) {
+    minutes += (slots[index].startSlot - slots[index - 1].endSlot) * 30;
+  }
+  return minutes;
+}
+
 function calculateWaitingTime(daySlots) {
   let minutes = 0;
   for (const slots of daySlots.values()) {
-    if (slots.length < 2) continue;
-    slots.sort((a, b) => a.startSlot - b.startSlot);
-    for (let index = 1; index < slots.length; index++) {
-      minutes += (slots[index].startSlot - slots[index - 1].endSlot) * 30;
-    }
+    minutes += calculateDayGap(slots);
+    slots.length = 0;
   }
   return minutes;
 }
@@ -30,6 +58,8 @@ export function createTimetableScorer(sortOption, readDays = parseMeetingDays) {
   if (!rankWaiting && sortOption !== "minimizeClassDays") return null;
 
   const courseScores = new WeakMap();
+  const days = new Set();
+  const daySlots = new Map();
   function getCourseScore(course) {
     let score = courseScores.get(course);
     if (!score) {
@@ -43,15 +73,18 @@ export function createTimetableScorer(sortOption, readDays = parseMeetingDays) {
   }
 
   return (courses) => {
-    const days = new Set();
-    const daySlots = new Map();
+    days.clear();
     for (const course of courses) {
       const score = getCourseScore(course);
       for (const day of score.days) days.add(day);
       for (const meeting of score.meetings) {
         for (const day of meeting.days) {
-          if (!daySlots.has(day)) daySlots.set(day, []);
-          daySlots.get(day).push(meeting);
+          let slots = daySlots.get(day);
+          if (!slots) {
+            slots = [];
+            daySlots.set(day, slots);
+          }
+          slots.push(meeting);
         }
       }
     }
