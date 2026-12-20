@@ -3,6 +3,7 @@ import eventBus from "@/lib/eventBus";
 
 export const useEventBusHandlers = ({
   setCurrentTimetableIndex,
+  setIsTruncated,
   setTimeslotsOverridden,
   setConflictPresent,
 }) => {
@@ -15,6 +16,16 @@ export const useEventBusHandlers = ({
       eventBus.off("requestSetTimetableIndex");
     };
   }, [setCurrentTimetableIndex]);
+
+  useEffect(() => {
+    const handleTruncation = (status) => {
+      setIsTruncated(status);
+    };
+    eventBus.on("truncation", handleTruncation);
+    return () => {
+      eventBus.off("truncation", handleTruncation);
+    };
+  }, [setIsTruncated]);
 
   useEffect(() => {
     const handleTimeslotsOverridden = (status) => {

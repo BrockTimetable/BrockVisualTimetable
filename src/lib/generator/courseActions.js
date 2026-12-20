@@ -1,6 +1,9 @@
 import { removeCourseData } from "@/lib/generator/courseData";
 import { clearCoursePins } from "@/lib/generator/pinnedComponents";
-import { requestTimetables } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
+import {
+  generateTimetables,
+  getValidTimetables,
+} from "@/lib/generator/timetableGeneration/timetableGeneration";
 
 /**
  * Removes an added course (by its display label, e.g. "COSC 1P02 D2"), clears
@@ -16,7 +19,8 @@ export const removeAddedCourse = (
   setAddedCourses(addedCourses.filter((c) => c !== courseLabel));
   removeCourseData(cleanCourseCode);
   clearCoursePins(cleanCourseCode);
-  void requestTimetables(sortOption, setTimetables);
+  generateTimetables(sortOption);
+  setTimetables(getValidTimetables());
 };
 
 /**

@@ -48,6 +48,7 @@ const formatDurationText = (duration, term) => {
 };
 
 export default function CalendarNavBar({
+  isTruncated,
   noTimetablesGenerated,
   timeslotsOverridden,
   conflictPresent,
@@ -86,6 +87,34 @@ export default function CalendarNavBar({
         id="infoButtonBox"
         className="order-1 flex flex-none justify-center sm:flex-1 sm:justify-start"
       >
+        {isTruncated && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={`${infoButtonBaseClassName} text-amber-600 hover:text-amber-600`}
+                aria-label="View truncated results info"
+              >
+                <Info className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={8}>
+              <div className="workspace-body space-y-2">
+                <div className="font-medium">Truncated Results</div>
+                <p className="text-muted-foreground">
+                  The generated schedule results are truncated because the input
+                  is too broad. Some possible course sections may not be shown.
+                </p>
+                <p className="text-muted-foreground">
+                  Pin down courses by clicking them to lock in place, or block
+                  out unwanted time blocks before adding more courses.
+                </p>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
         {noTimetablesGenerated && (
           <Popover>
             <PopoverTrigger asChild>
@@ -283,6 +312,7 @@ export default function CalendarNavBar({
 }
 
 CalendarNavBar.propTypes = {
+  isTruncated: PropTypes.bool.isRequired,
   noTimetablesGenerated: PropTypes.bool.isRequired,
   timeslotsOverridden: PropTypes.bool.isRequired,
   conflictPresent: PropTypes.bool.isRequired,
@@ -291,8 +321,7 @@ CalendarNavBar.propTypes = {
   handleNext: PropTypes.func.isRequired,
   handleLast: PropTypes.func.isRequired,
   currentTimetableIndex: PropTypes.number.isRequired,
-  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
-    .isRequired,
+  timetables: PropTypes.array.isRequired,
   selectedDuration: PropTypes.string.isRequired,
   setSelectedDuration: PropTypes.func.isRequired,
   durations: PropTypes.arrayOf(PropTypes.string).isRequired,

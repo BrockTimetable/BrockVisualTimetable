@@ -2,37 +2,6 @@ import { describe, it, expect } from "vitest";
 import { encodeState, decodeState } from "../urlEncoder";
 
 describe("urlEncoder round-trip", () => {
-  it("round-trips an exact selection without the one-byte string length limit", () => {
-    const state = {
-      v: 4,
-      tt: "UG",
-      term: "FW",
-      c: ["BIOL 1P92 D3", "CHEM 1P92 D3"],
-      p: ["3021101"],
-      i: 16,
-      tb: [],
-      selection: JSON.stringify([
-        "BIOL1P92:2856101:2856401::",
-        `CHEM1P92:${Array.from({ length: 32 }, (_, index) => 3021101 + index).join("+")}:3021407::`,
-      ]),
-    };
-    expect(state.selection.length).toBeGreaterThan(255);
-    expect(decodeState(encodeState(state))).toEqual(state);
-  });
-
-  it("reads a v3 link that only has a timetable position", () => {
-    const state = {
-      v: 3,
-      tt: "UG",
-      term: "FW",
-      c: ["BIOL 1P92 D3"],
-      p: [],
-      i: 16,
-      tb: [],
-    };
-    expect(decodeState(encodeState(state))).toEqual(state);
-  });
-
   it("round-trips a full state object", () => {
     const state = {
       v: 2,

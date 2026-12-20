@@ -1,12 +1,8 @@
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { useSnackbar } from "notistack";
 import { Button } from "@/components/ui/button";
-import { exportCal, updateExportData } from "@/lib/generator/ExportCal.js";
-import {
-  isTimetableGenerationPending,
-  visibleTimetables,
-} from "@/lib/generator/timetableGeneration/timetableWorkerClient";
+import { exportCal } from "@/lib/generator/ExportCal.js";
+import { getVisibleTimetables } from "@/components/generator/Calendar/utils/calendarViewUtils.js";
 import {
   Dialog,
   DialogContent,
@@ -35,66 +31,50 @@ const getDurationRange = (duration) => {
   };
 };
 
+const getDurationsWithMultipleVariants = (timetables, durations) => {
+  if (!Array.isArray(timetables) || timetables.length === 0) {
+    return [];
+  }
+
+  if (!Array.isArray(durations) || durations.length === 0) {
+    return [];
+  }
+
+  return durations
+    .map((duration) => {
+      const range = getDurationRange(duration);
+      const visibleTimetables = getVisibleTimetables(timetables, range);
+      return {
+        duration,
+        count: visibleTimetables.length,
+      };
+    })
+    .filter((entry) => entry.count > 1);
+};
+
 export default function ExportCalendarButton({
   timetables,
   durations,
-  pending = false,
-  displayedTimetable,
   onExportComplete,
 }) {
-  const [confirmation, setConfirmation] = useState(null);
-  const [checking, setChecking] = useState(false);
-  const current = useRef(null);
-  current.current = { timetables, displayedTimetable, pending };
-  const { enqueueSnackbar } = useSnackbar();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const durationsWithVariants = useMemo(
+    () => getDurationsWithMultipleVariants(timetables, durations),
+    [timetables, durations],
+  );
   const canExport =
-    !pending &&
-    timetables.length > 0 &&
-    (timetables.at(0)?.courses?.length ?? 0) > 0;
+    timetables.length > 0 && (timetables[0]?.courses?.length ?? 0) > 0;
 
-  const isCurrent = (snapshot) =>
-    !current.current.pending &&
-    !isTimetableGenerationPending() &&
-    snapshot?.timetables === current.current.timetables &&
-    snapshot.displayedTimetable === current.current.displayedTimetable;
+  const handleExport = () => {
+    if (!canExport) return;
+    if (durationsWithVariants.length > 0) {
+      setConfirmOpen(true);
+      return;
+    }
 
-  const download = (snapshot) => {
-    if (!isCurrent(snapshot)) return;
-    if (snapshot.displayedTimetable)
-      updateExportData(snapshot.displayedTimetable);
     exportCal({ durationCount: durations.length });
     onExportComplete?.();
-  };
-
-  const handleExport = async () => {
-    const snapshot = current.current;
-    if (!canExport || checking || !isCurrent(snapshot)) return;
-    setChecking(true);
-    try {
-      const durationsWithOptions = await Promise.all(
-        durations.map(async (duration) => {
-          const visible = await visibleTimetables(
-            timetables,
-            getDurationRange(duration),
-          );
-          return { duration, count: visible.length };
-        }),
-      );
-      if (!isCurrent(snapshot)) return;
-      const variants = durationsWithOptions.filter(({ count }) => count > 1);
-      if (variants.length > 0) {
-        setConfirmation({ ...snapshot, variants });
-        return;
-      }
-      download(snapshot);
-    } catch (error) {
-      console.error("Could not prepare timetable export:", error);
-      enqueueSnackbar("Could not prepare timetable export.", {
-        variant: "error",
-      });
-    } finally {
-      setChecking(false);
-    }
   };
 
   return (
@@ -102,24 +82,17 @@ export default function ExportCalendarButton({
       <Button
         variant="outline"
         onClick={handleExport}
-        disabled={!canExport || checking}
+        disabled={!canExport}
         className="w-full transition-none disabled:opacity-100"
         title={
           canExport
             ? "Download this timetable as an .ics file"
-            : pending
-              ? "Wait for the timetable to update"
-              : "Add a course before exporting"
+            : "Add a course before exporting"
         }
       >
         Export .ics file
       </Button>
-      <Dialog
-        open={Boolean(confirmation && isCurrent(confirmation))}
-        onOpenChange={(open) => {
-          if (!open) setConfirmation(null);
-        }}
-      >
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Multiple timetable options</DialogTitle>
@@ -133,7 +106,7 @@ export default function ExportCalendarButton({
               Terms with variants
             </div>
             <ul className="list-disc pl-5 text-muted-foreground">
-              {confirmation?.variants.map(({ duration, count }) => (
+              {durationsWithVariants.map(({ duration, count }) => (
                 <li key={duration}>
                   {formatDurationText(duration)} ({count} timetables)
                 </li>
@@ -141,13 +114,14 @@ export default function ExportCalendarButton({
             </ul>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmation(null)}>
+            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
               Go back
             </Button>
             <Button
               onClick={() => {
-                download(confirmation);
-                setConfirmation(null);
+                setConfirmOpen(false);
+                exportCal({ durationCount: durations.length });
+                onExportComplete?.();
               }}
             >
               Export anyway
@@ -160,10 +134,7 @@ export default function ExportCalendarButton({
 }
 
 ExportCalendarButton.propTypes = {
-  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
-    .isRequired,
+  timetables: PropTypes.array.isRequired,
   durations: PropTypes.arrayOf(PropTypes.string).isRequired,
-  pending: PropTypes.bool,
-  displayedTimetable: PropTypes.object,
   onExportComplete: PropTypes.func,
 };

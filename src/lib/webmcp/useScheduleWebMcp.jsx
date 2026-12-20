@@ -24,21 +24,20 @@ import {
   setBlockedTimeSlots,
 } from "@/lib/generator/timeSlots";
 import {
-  isTimetableGenerationPending,
-  requestTimetables,
-  requestTimetablePreview,
-} from "@/lib/generator/timetableGeneration/timetableWorkerClient";
+  generateTimetables,
+  getValidTimetables,
+  previewTimetables,
+} from "@/lib/generator/timetableGeneration/timetableGeneration";
 import {
   buildDurationLabel,
   parseCourseLabel,
   syncUrlToState,
 } from "@/lib/urlState/urlStateUtils";
 import {
-  getDurationViewRange,
+  calculateNavigationDate,
   getVisibleCandidates,
 } from "@/components/generator/Calendar/utils/calendarViewUtils";
 import {
-  buildScheduleCandidates,
   describeOption,
   getScheduleMetrics,
   normalizeCourseCode,
@@ -55,45 +54,6 @@ import {
 
 const json = (value) => JSON.stringify(value);
 const asArray = (value) => (Array.isArray(value) ? value : []);
-
-async function queryCandidates(source, range, preferences, idForIndex) {
-  let results;
-  let indices;
-  let matchingCount;
-  if (Array.isArray(source)) {
-    const candidates = buildScheduleCandidates(source, (index) => index);
-    const matching = preferences
-      ? rankScheduleOptions(candidates, preferences)
-      : candidates;
-    const visible = getVisibleCandidates(matching, range);
-    results = visible.map(({ timetable }) => timetable);
-    indices = visible.map(({ id }) => id);
-    matchingCount = matching.length;
-  } else {
-    ({ results, matchingCount } = await source.query(range, preferences));
-    indices = results.indices;
-  }
-  return {
-    results,
-    matchingCount,
-    length: results.length,
-    at(index) {
-      const timetable = results.at(index);
-      return (
-        timetable && { timetable, id: idForIndex(indices?.[index] ?? index) }
-      );
-    },
-    page(start, limit) {
-      return Array.from(
-        { length: Math.max(0, Math.min(limit, results.length - start)) },
-        (_, offset) => this.at(start + offset),
-      );
-    },
-    indexOf(row) {
-      return indices?.indexOf(row) ?? (row < results.length ? row : -1);
-    },
-  };
-}
 const resultCount = (result) =>
   [result.totalOptions, result.totalMatches, result.conflictFreeOptions].find(
     Number.isFinite,
@@ -225,8 +185,7 @@ export function useScheduleWebMcp({
     selectedDuration,
   });
   const preferencesRef = useRef({ hard: {}, soft: {} });
-  const sourceRef = useRef(timetables);
-  const publishedRef = useRef(timetables);
+  const candidatesRef = useRef([]);
   const scheduleVersionRef = useRef(0);
   const selectedIdRef = useRef(null);
   const courseColorsRef = useRef(courseColors);
@@ -266,29 +225,28 @@ export function useScheduleWebMcp({
 
   const optionId = (index) => `${scheduleVersionRef.current}:${index}`;
 
-  const calendarViewRange = () =>
-    getDurationViewRange(stateRef.current.selectedDuration);
-
-  const queryCurrent = async (preferences) => {
-    const version = scheduleVersionRef.current;
-    const result = await queryCandidates(
-      sourceRef.current,
-      calendarViewRange(),
-      preferences,
-      (index) => `${version}:${index}`,
+  const calendarViewRange = () => {
+    const start = Number(
+      String(stateRef.current.selectedDuration || "").split("-")[0],
     );
-    ensureCandidates();
-    if (version !== scheduleVersionRef.current)
-      throw new Error("The timetable changed. Try again.");
-    return result;
+    if (!Number.isFinite(start) || start <= 0) return null;
+    const rangeStart = calculateNavigationDate(new Date(start * 1000));
+    const rangeEnd = new Date(rangeStart);
+    rangeEnd.setDate(rangeEnd.getDate() + 7);
+    return { start: rangeStart, end: rangeEnd };
   };
+
+  const visibleCandidates = (candidates) =>
+    getVisibleCandidates(candidates, calendarViewRange());
+
+  const rankVisibleCandidates = (candidates, preferences) =>
+    visibleCandidates(rankScheduleOptions(candidates, preferences));
 
   const syncSelectedTimetable = (currentTimetableIndex) => {
     syncUrlToState({
       addedCourses: stateRef.current.addedCourses,
       sortOption: stateRef.current.sortOption,
       currentTimetableIndex,
-      currentTimetable: stateRef.current.timetables.at(currentTimetableIndex),
       timetableType: stateRef.current.timetableType,
       term: stateRef.current.term,
       timeBlockEvents: getTimeBlockEvents(),
@@ -297,54 +255,45 @@ export function useScheduleWebMcp({
     });
   };
 
-  const publishResults = (results, index) => {
-    publishedRef.current = results;
-    stateRef.current.timetables = results;
-    setTimetables(results);
-    setCurrentTimetableIndex(index);
-  };
-
-  const publishCandidates = async () => {
-    const source = sourceRef.current;
-    const ranked = await queryCurrent(preferencesRef.current);
-    ensureCandidates();
-    if (sourceRef.current !== source)
-      throw new Error("The timetable changed. Try again.");
-    publishResults(ranked.results, 0);
-    selectedIdRef.current = ranked.at(0)?.id || null;
-    if (ranked.length) syncSelectedTimetable(0);
+  const publishCandidates = () => {
+    const ranked = rankVisibleCandidates(
+      candidatesRef.current,
+      preferencesRef.current,
+    );
+    const visible = ranked.map((candidate) => candidate.timetable);
+    stateRef.current.timetables = visible;
+    setTimetables(visible);
+    setCurrentTimetableIndex(0);
+    selectedIdRef.current = ranked[0]?.id || null;
+    if (ranked[0]) syncSelectedTimetable(0);
     return ranked;
   };
 
-  const regenerate = async () => {
-    const result = await requestTimetables(
-      stateRef.current.sortOption,
-      (timetables) => {
-        sourceRef.current = timetables;
-        publishResults(timetables, 0);
-      },
-    );
-    if (!result) throw new Error("Timetable generation did not complete.");
+  const regenerate = () => {
+    generateTimetables(stateRef.current.sortOption);
     scheduleVersionRef.current += 1;
+    candidatesRef.current = getValidTimetables().map((timetable, index) => ({
+      id: optionId(index),
+      timetable,
+      metrics: getScheduleMetrics(timetable),
+    }));
     return publishCandidates();
   };
 
-  const candidateById = (id) => {
-    ensureCandidates();
-    const match = /^\d+:(\d+)$/.exec(id || "");
-    const row = match ? Number(match[1]) : -1;
-    if (row < 0 || optionId(row) !== id) return undefined;
-    const timetable = sourceRef.current.at(row);
-    return timetable && { id, row, timetable };
-  };
+  const candidateById = (id) =>
+    candidatesRef.current.find((candidate) => candidate.id === id);
 
   const ensureCandidates = () => {
-    const results = stateRef.current.timetables;
-    if (results === publishedRef.current || results === sourceRef.current)
-      return;
-    sourceRef.current = results;
+    if (candidatesRef.current.length) return;
     scheduleVersionRef.current += 1;
-    selectedIdRef.current = results.length ? optionId(0) : null;
+    candidatesRef.current = stateRef.current.timetables.map(
+      (timetable, index) => ({
+        id: optionId(index),
+        timetable,
+        metrics: getScheduleMetrics(timetable),
+      }),
+    );
+    selectedIdRef.current = candidatesRef.current[0]?.id || null;
   };
 
   const addCourses = async (courseValues, override = {}, preloadedCourses) => {
@@ -377,18 +326,21 @@ export function useScheduleWebMcp({
     });
     const nextCourses = [...stateRef.current.addedCourses, ...uniqueLabels];
     commitCourses(nextCourses);
-    const ranked = await regenerate();
+    const ranked = regenerate();
     return { addedCourses: uniqueLabels, schedule: scheduleResult(ranked) };
   };
 
   const scheduleResult = (ranked) => ({
     scheduleVersion: scheduleVersionRef.current,
     totalOptions: ranked.length,
-    generatedCombinations: sourceRef.current.length,
-    matchingCombinations: ranked.matchingCount,
+    generatedCombinations: candidatesRef.current.length,
+    matchingCombinations: rankScheduleOptions(
+      candidatesRef.current,
+      preferencesRef.current,
+    ).length,
     selectedOptionId: selectedIdRef.current,
     options: ranked
-      .page(0, 5)
+      .slice(0, 5)
       .map((candidate) =>
         describeOption(
           candidate.id,
@@ -620,42 +572,44 @@ export function useScheduleWebMcp({
               }
             : preferencesRef.current;
           ensureCandidates();
+          const currentOptions = rankVisibleCandidates(
+            candidatesRef.current,
+            previewPreferences,
+          ).length;
           const durationPins = labels.map((label) => {
             const { cleanCourseCode, duration } = parseCourseLabel(label);
             return `${cleanCourseCode} DURATION ${duration}`;
           });
-          const [source, currentRanked] = await Promise.all([
-            requestTimetablePreview(loaded, durationPins),
-            queryCurrent(previewPreferences),
-          ]);
-          const range = calendarViewRange();
-          const previewId = (index) => `preview:${index}`;
-          const [ranked, clashFree] = await Promise.all([
-            queryCandidates(source, range, previewPreferences, previewId),
-            queryCandidates(source, range, undefined, previewId),
-          ]);
-          const bestAvailable = ranked.length
-            ? undefined
-            : (
-                await queryCandidates(
-                  source,
-                  range,
-                  { ...previewPreferences, hard: {} },
-                  previewId,
-                )
-              ).at(0);
+          const candidates = previewTimetables(loaded, durationPins).map(
+            (timetable, index) => ({
+              id: `preview:${index}`,
+              timetable,
+              metrics: getScheduleMetrics(timetable),
+            }),
+          );
+          const ranked = rankVisibleCandidates(candidates, previewPreferences);
+          const matchingCandidates = rankScheduleOptions(
+            candidates,
+            previewPreferences,
+          );
+          const bestAvailable = rankVisibleCandidates(candidates, {
+            ...previewPreferences,
+            hard: {},
+          })[0];
+          const conflictFreeCandidates = visibleCandidates(candidates);
           return {
             previewOnly: true,
             previewCourses: labels,
-            currentOptions: currentRanked.length,
-            generatedCombinations: source.length,
-            matchingCombinations: ranked.matchingCount,
-            conflictFreeOptions: clashFree.length,
+            currentOptions,
+            generatedCombinations: candidates.length,
+            matchingCombinations: matchingCandidates.length,
+            conflictFreeOptions: conflictFreeCandidates.length,
             totalOptions: ranked.length,
-            optionChange: ranked.length - currentRanked.length,
-            excludedByHardPreferences: clashFree.length - ranked.length,
+            optionChange: ranked.length - currentOptions,
+            excludedByHardPreferences:
+              conflictFreeCandidates.length - ranked.length,
             options: ranked
-              .page(0, limit)
+              .slice(0, limit)
               .map((candidate) =>
                 describePreviewOption(candidate, previewPreferences),
               ),
@@ -665,8 +619,8 @@ export function useScheduleWebMcp({
                 : describePreviewOption(bestAvailable, previewPreferences),
             message: ranked.length
               ? undefined
-              : clashFree.length
-                ? `${clashFree.length} conflict-free timetable(s) exist, but none satisfy the hard preferences.`
+              : conflictFreeCandidates.length
+                ? `${conflictFreeCandidates.length} conflict-free timetable(s) exist, but none satisfy the hard preferences.`
                 : "No conflict-free timetable exists with these courses.",
           };
         },
@@ -702,7 +656,7 @@ export function useScheduleWebMcp({
           );
           return {
             removedCourses: removed,
-            schedule: scheduleResult(await regenerate()),
+            schedule: scheduleResult(regenerate()),
           };
         },
       ),
@@ -719,7 +673,6 @@ export function useScheduleWebMcp({
           },
         },
         async ({ preferences, replace = false }) => {
-          ensureCandidates();
           preferencesRef.current = replace
             ? preferences
             : {
@@ -734,7 +687,7 @@ export function useScheduleWebMcp({
               };
           return {
             preferences: preferencesRef.current,
-            schedule: scheduleResult(await publishCandidates()),
+            schedule: scheduleResult(publishCandidates()),
           };
         },
       ),
@@ -758,7 +711,7 @@ export function useScheduleWebMcp({
           onTimeBlockChange?.();
           return {
             unavailableTimes: normalizedBlocks,
-            schedule: scheduleResult(await regenerate()),
+            schedule: scheduleResult(regenerate()),
           };
         },
       ),
@@ -792,7 +745,7 @@ export function useScheduleWebMcp({
           );
           return {
             pinnedSections: getPinnedComponents(),
-            schedule: scheduleResult(await regenerate()),
+            schedule: scheduleResult(regenerate()),
           };
         },
       ),
@@ -826,7 +779,7 @@ export function useScheduleWebMcp({
           );
           return {
             pinnedSections: getPinnedComponents(),
-            schedule: scheduleResult(await regenerate()),
+            schedule: scheduleResult(regenerate()),
           };
         },
       ),
@@ -854,15 +807,19 @@ export function useScheduleWebMcp({
               ...(preferences.soft || {}),
             },
           };
-          const ranked = await queryCurrent(merged);
+          const matchingCandidates = rankScheduleOptions(
+            candidatesRef.current,
+            merged,
+          );
+          const ranked = visibleCandidates(matchingCandidates);
           return {
             scheduleVersion: scheduleVersionRef.current,
             totalMatches: ranked.length,
-            generatedCombinations: sourceRef.current.length,
-            matchingCombinations: ranked.matchingCount,
+            generatedCombinations: candidatesRef.current.length,
+            matchingCombinations: matchingCandidates.length,
             nextCursor: cursor + limit < ranked.length ? cursor + limit : null,
             options: ranked
-              .page(cursor, limit)
+              .slice(cursor, cursor + limit)
               .map((candidate) =>
                 describeOption(
                   candidate.id,
@@ -925,16 +882,23 @@ export function useScheduleWebMcp({
             throw new Error(
               "That schedule option is no longer available. Search again.",
             );
-          const visible = await queryCurrent(preferencesRef.current);
-          if (!candidateById(optionId))
-            throw new Error("The timetable changed. Search again.");
-          const visibleIndex = visible.indexOf(candidate.row);
+          const visible = rankVisibleCandidates(
+            candidatesRef.current,
+            preferencesRef.current,
+          );
+          const visibleIndex = visible.findIndex(
+            (option) => option.id === optionId,
+          );
           if (visibleIndex < 0)
             throw new Error(
               "That option is not distinct in the current calendar view. Search again.",
             );
           selectedIdRef.current = optionId;
-          publishResults(visible.results, visibleIndex);
+          stateRef.current.timetables = visible.map(
+            (option) => option.timetable,
+          );
+          setTimetables(stateRef.current.timetables);
+          setCurrentTimetableIndex(visibleIndex);
           syncSelectedTimetable(visibleIndex);
           return {
             selectedOption: describeOption(
@@ -954,7 +918,7 @@ export function useScheduleWebMcp({
         async () => {
           ensureCandidates();
           const selected =
-            candidateById(selectedIdRef.current) || candidateById(optionId(0));
+            candidateById(selectedIdRef.current) || candidatesRef.current[0];
           return {
             courses: stateRef.current.addedCourses,
             timetableType: stateRef.current.timetableType,
@@ -985,24 +949,28 @@ export function useScheduleWebMcp({
           },
         },
         async ({ optionId, format = "ics" }) => {
-          if (isTimetableGenerationPending()) {
-            throw new Error("Wait for the timetable to finish updating.");
-          }
           ensureCandidates();
           const candidate =
             candidateById(optionId || selectedIdRef.current) ||
-            candidateById(`${scheduleVersionRef.current}:0`);
+            candidatesRef.current[0];
           if (!candidate) throw new Error("There is no schedule to export.");
           if (format === "shareLink") {
-            const visible = await queryCurrent(preferencesRef.current);
-            if (!candidateById(candidate.id))
-              throw new Error("The timetable changed. Search again.");
-            const visibleIndex = visible.indexOf(candidate.row);
+            const visible = rankVisibleCandidates(
+              candidatesRef.current,
+              preferencesRef.current,
+            );
+            const visibleIndex = visible.findIndex(
+              (option) => option.id === candidate.id,
+            );
             if (visibleIndex < 0)
               throw new Error(
                 "That option is not distinct in the current calendar view. Search again.",
               );
-            publishResults(visible.results, visibleIndex);
+            stateRef.current.timetables = visible.map(
+              (option) => option.timetable,
+            );
+            setTimetables(stateRef.current.timetables);
+            setCurrentTimetableIndex(visibleIndex);
             selectedIdRef.current = candidate.id;
             syncSelectedTimetable(visibleIndex);
             return {
