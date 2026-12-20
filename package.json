@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "eval:timetable": "vitest run src/lib/generator/timetableGeneration/__tests__",
+    "eval:timetable:lean": "node scripts/eval-timetable-lean.js",
     "bench:timetable": "node scripts/benchmark-timetable.js"
   },
   "dependencies": {
