@@ -87,7 +87,6 @@ export default function CalendarComponent({
   const { courseColors, setCalendarUpdateHandler, getDefaultColorForCourse } =
     useContext(CourseColorsContext);
   const [conflictPresent, setConflictPresent] = useState(false);
-  const [noCourses, setNoCourses] = useState(true);
   const [timeslotsOverridden, setTimeslotsOverridden] = useState(false);
   const [showWeekends, setShowWeekends] = useState(false);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -102,6 +101,7 @@ export default function CalendarComponent({
 
   const { results: visibleTimetables, pending: viewPending } =
     useVisibleTimetables(timetables, viewRange);
+  const noCourses = !visibleTimetables.at(0)?.courses.length;
   const expectedViewStart =
     getDurationViewRange(selectedDuration)?.start.getTime();
   const displayedTimetable =
@@ -112,8 +112,13 @@ export default function CalendarComponent({
   const noTimetablesGenerated =
     !generationPending &&
     !viewPending &&
-    !visibleTimetables.at(0)?.courses.length &&
+    noCourses &&
     Object.keys(getCourseData()).length > 0;
+  const showBlankState =
+    noCourses &&
+    !generationPending &&
+    !noTimetablesGenerated &&
+    getTimeBlockEvents().length === 0;
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
       return events;
@@ -171,7 +176,7 @@ export default function CalendarComponent({
   // Let FullCalendar finish moving there before validating it against the
   // visible option count for that view.
   useEffect(() => {
-    if (!selectedDuration) {
+    if (!selectedDuration || showBlankState) {
       pendingDurationStartRef.current = "";
       durationNavigationPendingRef.current = false;
       return;
@@ -188,7 +193,7 @@ export default function CalendarComponent({
       ? `${activeStart.getFullYear()}-${activeStart.getMonth()}-${activeStart.getDate()}`
       : "";
     durationNavigationPendingRef.current = activeKey !== targetKey;
-  }, [selectedDuration, noCourses, visibleTimetables.length]);
+  }, [selectedDuration, showBlankState, noCourses, visibleTimetables.length]);
 
   useEffect(() => {
     if (
@@ -241,7 +246,6 @@ export default function CalendarComponent({
       currentTimetables.length > 0 &&
       currentTimetables.at(0).courses.length > 0
     ) {
-      setNoCourses(false);
       const timetable = currentTimetables.at(selectedIndex);
 
       // Check if any courses have weekend classes
@@ -259,7 +263,6 @@ export default function CalendarComponent({
       setCourseDetails(courseDetails);
       setEvents(newEvents);
     } else {
-      setNoCourses(true);
       const newEvents = createCalendarEvents(
         null,
         getDaysOfWeek,
@@ -272,7 +275,6 @@ export default function CalendarComponent({
     getDefaultColorForCourse,
     setCourseDetails,
     setEvents,
-    setNoCourses,
     setCurrentTimetableIndex,
   ]);
 
@@ -359,7 +361,7 @@ export default function CalendarComponent({
   ]);
 
   useEffect(() => {
-    if (!selectedDuration) {
+    if (!selectedDuration || showBlankState) {
       navigatedDurationRef.current = "";
       durationNavigationPendingRef.current = false;
       return;
@@ -369,12 +371,7 @@ export default function CalendarComponent({
 
     navigatedDurationRef.current = selectedDuration;
     handleCalendarViewClick(selectedDuration);
-  }, [
-    selectedDuration,
-    noCourses,
-    visibleTimetables.length,
-    handleCalendarViewClick,
-  ]);
+  }, [selectedDuration, showBlankState, handleCalendarViewClick]);
 
   useEffect(() => {
     setCalendarUpdateHandler(updateCalendarEvents);
@@ -643,12 +640,6 @@ export default function CalendarComponent({
   const handleFirst = () => {
     setCurrentTimetableIndex(0);
   };
-
-  const showBlankState =
-    noCourses &&
-    !generationPending &&
-    !noTimetablesGenerated &&
-    getTimeBlockEvents().length === 0;
 
   const handleSelect = (selectInfo) => {
     clearSelectionPreview();

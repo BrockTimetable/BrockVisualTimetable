@@ -29,6 +29,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   enqueueSnackbar: vi.fn(),
+  gotoDate: vi.fn(),
 }));
 
 let isMobileViewport = false;
@@ -62,7 +63,7 @@ vi.mock("@fullcalendar/react", async () => {
       ref,
       () => ({
         getApi: () => ({
-          gotoDate: vi.fn(),
+          gotoDate: mocks.gotoDate,
           view: { type: viewType },
           changeView,
         }),
@@ -193,7 +194,7 @@ const alternateTimetable = {
   ],
 };
 
-function renderCalendar(props = {}) {
+function renderCalendar(initialProps = {}) {
   const setTimetables = vi.fn();
   const setSelectedDuration = vi.fn();
   const setCourseDetails = vi.fn();
@@ -225,7 +226,7 @@ function renderCalendar(props = {}) {
     timetables: PropTypes.array,
   };
 
-  render(
+  const calendarTree = (props) => (
     <CourseDetailsContext.Provider
       value={{ courseDetails: [], setCourseDetails }}
     >
@@ -240,10 +241,12 @@ function renderCalendar(props = {}) {
       >
         <CalendarHarness {...props} />
       </CourseColorsContext.Provider>
-    </CourseDetailsContext.Provider>,
+    </CourseDetailsContext.Provider>
   );
+  const { rerender } = render(calendarTree(initialProps));
 
   return {
+    rerenderCalendar: (props) => rerender(calendarTree(props)),
     setTimetables,
     setSelectedDuration,
     setCalendarUpdateHandler,
@@ -295,6 +298,32 @@ describe("CalendarComponent user interactions", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("keeps the calendar mounted when the first generated results arrive", async () => {
+    const { rerenderCalendar } = renderCalendar({
+      timetables: [],
+      generationPending: true,
+    });
+    const pendingCalendar = screen.getByLabelText("Calendar events");
+
+    rerenderCalendar({ timetables: [timetable] });
+
+    expect(
+      await screen.findByRole("button", { name: "COSC1P02 LEC 1" }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Calendar events")).toBe(pendingCalendar);
+  });
+
+  it("navigates to the course week after reopening the same duration", async () => {
+    const { rerenderCalendar } = renderCalendar();
+    await waitFor(() => expect(mocks.gotoDate).toHaveBeenCalledTimes(1));
+
+    rerenderCalendar({ timetables: [] });
+    expect(screen.getByText("Your week is clear")).toBeTruthy();
+
+    rerenderCalendar({ timetables: [], generationPending: true });
+    await waitFor(() => expect(mocks.gotoDate).toHaveBeenCalledTimes(2));
   });
 
   it("pins and unpins a course component when the user clicks its calendar event", async () => {
