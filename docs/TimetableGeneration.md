@@ -26,6 +26,14 @@ Each workload runs three warm-ups and 15 measured runs by default. The report sa
 
 A comparison marks changes to the workload input and to the ordered schedule results or warning flags. Review an output change before interpreting a time improvement. The `solution-after-cap` fixture has 65,536 valid schedules past the former 50,000-candidate cap, so a comparison with the capped baseline reports an output change. The processed count now measures complete schedules reached after pruning partial schedules.
 
+### Browser workers and result storage
+
+The browser sends the current course data, pins, and time blocks to a worker. The same search used by the Node eval writes each result as a row of section-option indexes. A typed array records the result order when ranking is requested. The calendar materializes individual timetables as the user navigates, keeping a small cache of recently read results.
+
+Calendar deduplication, export variant counts, and WebMCP preference ranking run in workers for these compact results. A new generation request cancels the previous one. Preview requests are independent of the current calendar. For browser comparisons, measure elapsed time through view filtering separately from time spent on the UI thread. The Node benchmark measures solver work and excludes worker startup, message transfer, and calendar view filtering.
+
+Shared links store the selected section IDs separately from the user's pins. For older links that only store a position, a worker resolves that position using the deployed generator's ordering and candidate limit. The current generator then selects those sections if they still form an available timetable. If the sections can no longer be restored together, the calendar opens the available results and displays a warning.
+
 ### Brock program workloads
 
 The Fall 2026 and Winter 2027 workloads use representative first-year course choices from the program calendar and published Fall/Winter section records. They include core courses and sample context credits or electives. The course lists represent possible student choices. Seat availability, individual registration, and section restrictions are outside the snapshot.
@@ -42,10 +50,6 @@ The Fall 2026 and Winter 2027 workloads use representative first-year course cho
 The [section snapshot](../src/lib/generator/timetableGeneration/__eval__/fixtures/brock-fall-winter-2026.csv) was retrieved December 19, 2026 from [BrockTimetable's public Fall/Winter data](https://brocktimetable.connorbernard.com/api/getCourse?courseCode=COSC1P02&timetableType=UG&session=FW), which showed a [December 6 import](https://brocktimetable.connorbernard.com/api/dataAge?timetableType=UG&session=FW). It retains all sections and meeting rows for each selected duration, including both terms of the full-year Psychology course, and omits instructor names. [Brock Registrar timetable](https://brocku.ca/guides-and-timetables/timetables/)
 
 The benchmark independently checks overlaps in every program result the generator labels valid. That audit runs after timing and reports how many schedules have missed clashes, plus an example pair. The Biology Physics variant exercises an unavoidable published clash between BIOL 1P96 and PHYS 1P91. Three regression specs cover clashes involving mixed weekday formats such as `M WR` and `TW F`.
-
-### Shared links
-
-New links store the selected sections separately from explicit pins. Older links replay the deployed generator's order and candidate cutoff to look up the corresponding sections. If the saved sections are no longer available together, the calendar warns before showing alternatives.
 
 ## timetableGeneration Directory
 

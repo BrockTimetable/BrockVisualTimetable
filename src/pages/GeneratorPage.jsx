@@ -41,20 +41,15 @@ import {
 import {
   setBlockedTimeSlots,
   reinitializeTimeSlots,
-  getTimeSlots,
 } from "@/lib/generator/timeSlots";
 import { getCourse } from "@/lib/generator/fetchData";
 import {
-  generateTimetables,
-  getValidTimetables,
-} from "@/lib/generator/timetableGeneration/timetableGeneration";
-import {
-  getDurationViewRange,
-  getVisibleTimetables,
-  getVisibleTimetableSignature,
-} from "@/components/generator/Calendar/utils/calendarViewUtils";
-import { resolveLegacyLinkSelection } from "@/lib/generator/timetableGeneration/legacyLinkSelection";
-import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
+  cancelTimetableGeneration,
+  requestLegacySelection,
+  requestTimetables,
+  restoreTimetableSelection,
+} from "@/lib/generator/timetableGeneration/timetableWorkerClient";
+import { getDurationViewRange } from "@/components/generator/Calendar/utils/calendarViewUtils";
 import {
   removeAddedCourse,
   findCourseLabelByCode,
@@ -93,34 +88,6 @@ const isConflictAcknowledged = (acknowledged, info) => {
   return acknowledged.pinTargets.every((pin) => pinned.includes(pin));
 };
 
-function restoreSelectionFromArray(results, state, range) {
-  const visible = getVisibleTimetables(results, range);
-  if (!state.selection) {
-    const index = Math.min(state.i ?? 0, results.length - 1);
-    return { results, index: index < visible.length ? index : 0 };
-  }
-
-  const selected = results.find(
-    (timetable) => timetableSelectionKey(timetable) === state.selection,
-  );
-  if (!selected) return null;
-  const index = visible.indexOf(selected);
-  if (index >= 0) return { results, index };
-
-  // Keep the linked option as the representative if its visible meetings are
-  // identical to an earlier result in this week.
-  const key = getVisibleTimetableSignature(selected, range);
-  const representative = visible.findIndex(
-    (timetable) => getVisibleTimetableSignature(timetable, range) === key,
-  );
-  if (representative < 0) return null;
-  const reordered = results.slice();
-  const from = results.indexOf(selected);
-  const to = results.indexOf(visible[representative]);
-  [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
-  return { results: reordered, index: representative };
-}
-
 function GeneratorPageContent() {
   usePageMeta({
     title: "Brock Visual TimeTable",
@@ -138,6 +105,7 @@ function GeneratorPageContent() {
   const { enqueueSnackbar } = useSnackbar();
   const { courseColors, restoreCourseColors } = useContext(CourseColorsContext);
   const [timetables, setTimetables] = useState([]);
+  const [generationPending, setGenerationPending] = useState(false);
   const [restoringLink, setRestoringLink] = useState(() =>
     new URLSearchParams(window.location.search).has("s"),
   );
@@ -181,7 +149,7 @@ function GeneratorPageContent() {
       ? displayed.timetable
       : null;
   const shareExportPending =
-    restoringLink || !currentTimetable?.courses?.length;
+    restoringLink || generationPending || !currentTimetable?.courses?.length;
 
   // Suppress the close warning after a successful button copy while the copied
   // link still matches the live timetable state. The URL's `s` parameter is the
@@ -293,8 +261,7 @@ function GeneratorPageContent() {
     // drops a pin, which reopens this dialog (see isConflictAcknowledged).
     if (pinTargets.length) {
       pinTargets.forEach((pin) => addPinnedComponent(pin));
-      generateTimetables(sortOption);
-      setTimetables(getValidTimetables());
+      void requestTimetables(sortOption, setTimetables);
     }
   };
 
@@ -313,7 +280,11 @@ function GeneratorPageContent() {
 
   // Clear all state when component unmounts
   useEffect(() => {
+    const onPending = (pending) => setGenerationPending(pending);
+    eventBus.on("timetableGenerationPending", onPending);
     return () => {
+      eventBus.off("timetableGenerationPending", onPending);
+      cancelTimetableGeneration();
       clearAllCourseData();
       clearAllPins();
       setAddedCourses([]);
@@ -326,7 +297,12 @@ function GeneratorPageContent() {
 
   // Keep the URL in sync with the current constraints and selected option.
   useLayoutEffect(() => {
-    if (restoringLink || (addedCourses.length && !currentTimetable)) return;
+    if (
+      restoringLink ||
+      generationPending ||
+      (addedCourses.length && !currentTimetable)
+    )
+      return;
     syncUrlToState({
       addedCourses,
       sortOption,
@@ -349,6 +325,7 @@ function GeneratorPageContent() {
     courseColors,
     currentTimetable,
     restoringLink,
+    generationPending,
   ]);
 
   const showError = useCallback(() => {
@@ -361,6 +338,7 @@ function GeneratorPageContent() {
   // Restoration is all-or-nothing: any failure wipes everything back to a blank
   // slate, drops the ?s= param, and shows the single error snackbar.
   const resetToBlankSlate = useCallback(() => {
+    cancelTimetableGeneration();
     clearAllCourseData();
     clearAllPins();
     clearAllTimeBlockEvents();
@@ -462,35 +440,56 @@ function GeneratorPageContent() {
         "";
       const savedRange = getDurationViewRange(savedDuration);
 
+      // Older links identify a position in the deployed generator's results.
       const sortMap = { w: "sortByWaitingTime", d: "minimizeClassDays" };
       const sort = sortMap[state.sort] ?? "default";
       setSortOption(sort);
-      generateTimetables(sort);
-      const result = getValidTimetables();
+      const [result, selection] = await Promise.all([
+        requestTimetables(sort),
+        state.v < 4
+          ? requestLegacySelection(
+              sort,
+              savedRange,
+              state.i ?? 0,
+              signal,
+            ).catch((error) => {
+              if (!signal.aborted)
+                console.warn(
+                  "Could not resolve the older timetable link:",
+                  error,
+                );
+              return null;
+            })
+          : state.selection,
+      ]);
+      if (!result || signal.aborted) return;
+
+      // Step 7: Verify generation produced a real timetable.
       if (
         !result.length ||
-        (result.length === 1 && !result[0].courses?.length)
+        (result.length === 1 && !result.at(0).courses?.length)
       ) {
         resetToBlankSlate();
         showError();
         return;
       }
 
-      const selection =
-        state.v < 4
-          ? resolveLegacyLinkSelection({
-              courses: Object.values(getCourseData()),
-              timeSlots: getTimeSlots(),
-              pins: getPinnedComponents(),
-              sort,
-              range: savedRange,
-              index: state.i ?? 0,
-            })
-          : state.selection;
-      const restored = selection
-        ? restoreSelectionFromArray(result, { ...state, selection }, savedRange)
-        : null;
-      if (!restored && (state.v < 4 || state.selection)) {
+      let restored = null;
+      if (selection) {
+        try {
+          restored = await restoreTimetableSelection(
+            result,
+            selection,
+            savedRange,
+            signal,
+          );
+        } catch (error) {
+          if (!signal.aborted)
+            console.warn("Could not find the selected sections:", error);
+        }
+      }
+      if (signal.aborted) return;
+      if (!restored && (state.v < 4 || selection)) {
         enqueueSnackbar(
           "The saved sections could not be restored together. Showing available timetables for these courses.",
           { variant: "warning" },
@@ -603,6 +602,7 @@ function GeneratorPageContent() {
                   durations={durations}
                   sortOption={sortOption}
                   shareExportPending={shareExportPending}
+                  displayedTimetable={currentTimetable}
                   onShareComplete={(timetableUrl) => {
                     copiedTimetableStateRef.current = new URL(
                       timetableUrl,
@@ -617,7 +617,7 @@ function GeneratorPageContent() {
           <main className="mt-3 min-w-0 md:mt-0">
             <div
               className="workspace-surface overflow-hidden"
-              aria-busy={restoringLink}
+              aria-busy={generationPending || restoringLink}
               inert={restoringLink ? "" : undefined}
             >
               <CalendarComponent
@@ -631,12 +631,15 @@ function GeneratorPageContent() {
                 setCurrentTimetableIndex={setCurrentTimetableIndex}
                 onTimeBlockChange={onTimeBlockChange}
                 term={term}
+                generationPending={generationPending}
                 onDisplayedTimetableChange={setDisplayed}
               />
             </div>
-            {restoringLink && (
+            {(generationPending || restoringLink) && (
               <p role="status" className="workspace-meta mt-2">
-                Opening shared timetable…
+                {restoringLink
+                  ? "Opening shared timetable…"
+                  : "Generating timetables…"}
               </p>
             )}
           </main>
