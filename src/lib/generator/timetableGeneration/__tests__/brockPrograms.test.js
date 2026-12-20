@@ -25,13 +25,6 @@ const mixedWeekdayCases = [
   },
 ];
 
-// The production baseline misses these overlaps. The solver PR tightens the audit to zero.
-const baselineMissedConflicts = {
-  "brock-kinesiology-winter-2027": 306,
-  "brock-nursing-fall-2026": 2858,
-  "brock-nursing-winter-2027": 657,
-};
-
 afterEach(() => loadScenario({}));
 
 describe("Brock published Fall/Winter 2026–27 sections", () => {
@@ -64,13 +57,11 @@ describe("Brock published Fall/Winter 2026–27 sections", () => {
       ),
     ).toBe(true);
     expect(audit.checked).toBeGreaterThan(0);
-    expect(audit.missedConflicts, JSON.stringify(audit.example)).toBe(
-      baselineMissedConflicts[workload.id] ?? 0,
-    );
+    expect(audit.missedConflicts, JSON.stringify(audit.example)).toBe(0);
     expect(signals.conflict).toBeNull();
   });
 
-  it.fails.each(mixedWeekdayCases)(
+  it.each(mixedWeekdayCases)(
     "rejects mixed weekday clashes in $id",
     ({ id, courses, pins }) => {
       const workload = brockProgramWorkloads.find(
