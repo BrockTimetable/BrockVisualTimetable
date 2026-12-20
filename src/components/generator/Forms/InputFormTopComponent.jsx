@@ -7,10 +7,7 @@ import MultiLineSnackbar from "@/components/sitewide/MultiLineSnackbar";
 import { storeCourseData } from "@/lib/generator/courseData";
 import { trackCourseAddResult, trackScheduleGenerated } from "@/lib/metrics";
 import { getCourse, getNameList } from "@/lib/generator/fetchData";
-import {
-  generateTimetables,
-  getValidTimetables,
-} from "@/lib/generator/timetableGeneration/timetableGeneration";
+import { requestTimetables } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
 import { addPinnedComponent } from "@/lib/generator/pinnedComponents";
 
 import CourseOptions from "./Settings/CourseOptions";
@@ -106,7 +103,7 @@ export default function InputFormTop({
     requestBlock.current = true;
     try {
       const courseData = await getCourse(cleanCourseCode, timetableType, term);
-      handleCourseData(
+      await handleCourseData(
         courseData,
         cleanCourseCode,
         duration,
@@ -217,7 +214,7 @@ export default function InputFormTop({
     );
   };
 
-  const handleCourseData = (
+  const handleCourseData = async (
     courseData,
     cleanCourseCode,
     duration,
@@ -228,10 +225,6 @@ export default function InputFormTop({
     const updatedCourseCount = addedCourses.length + 1;
     setAddedCourses([...addedCourses, courseCodeLabel]);
     addPinnedComponent(`${cleanCourseCode} DURATION ${duration}`);
-    generateTimetables(sortOption);
-    const validTimetables = getValidTimetables();
-    setTimetables(validTimetables);
-
     const { durationStartDate, durationEndDate } = getDurationDates(
       courseData,
       duration,
@@ -248,6 +241,8 @@ export default function InputFormTop({
       timetableType,
       courseCount: updatedCourseCount,
     });
+    const validTimetables = await requestTimetables(sortOption, setTimetables);
+    if (!validTimetables) return;
     trackScheduleGenerated({
       trigger: "course_added",
       courseCount: updatedCourseCount,
@@ -282,8 +277,7 @@ export default function InputFormTop({
 
   const handleSortChange = (value) => {
     setSortOption(value);
-    generateTimetables(value);
-    setTimetables(getValidTimetables());
+    void requestTimetables(value, setTimetables);
   };
 
   return (

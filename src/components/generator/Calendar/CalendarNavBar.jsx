@@ -291,7 +291,8 @@ CalendarNavBar.propTypes = {
   handleNext: PropTypes.func.isRequired,
   handleLast: PropTypes.func.isRequired,
   currentTimetableIndex: PropTypes.number.isRequired,
-  timetables: PropTypes.array.isRequired,
+  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
+    .isRequired,
   selectedDuration: PropTypes.string.isRequired,
   setSelectedDuration: PropTypes.func.isRequired,
   durations: PropTypes.arrayOf(PropTypes.string).isRequired,

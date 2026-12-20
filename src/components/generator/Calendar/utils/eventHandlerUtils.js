@@ -13,10 +13,7 @@ import {
   setBlockedTimeSlots,
   setOpenTimeSlots,
 } from "@/lib/generator/timeSlots";
-import {
-  generateTimetables,
-  getValidTimetables,
-} from "@/lib/generator/timetableGeneration/timetableGeneration";
+import { requestTimetables } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
 import {
   getNormalizedSelectionWindow,
   getSelectionDayCodes,
@@ -56,8 +53,7 @@ export const handleCourseComponentClick = (
 
   // Regenerate timetables
   setCurrentTimetableIndex(0);
-  generateTimetables(sortOption);
-  setTimetables(getValidTimetables());
+  void requestTimetables(sortOption, setTimetables);
 };
 
 // Extract the complex logic for handling time block removal
@@ -93,8 +89,7 @@ export const handleTimeBlockRemoval = (
 
   // Regenerate timetables
   setCurrentTimetableIndex(0);
-  generateTimetables(sortOption);
-  setTimetables(getValidTimetables());
+  void requestTimetables(sortOption, setTimetables);
   onTimeBlockChange?.();
 };
 
@@ -109,8 +104,7 @@ export const handleBlockedSlotRename = (
   updateTimeBlockEventTitle(blockId, newTitle);
 
   setCurrentTimetableIndex(0);
-  generateTimetables(sortOption);
-  setTimetables(getValidTimetables());
+  void requestTimetables(sortOption, setTimetables);
   onTimeBlockChange?.();
 };
 
@@ -196,8 +190,7 @@ export const handleTimeBlockCreation = (
 
   addTimeBlocks(days, slotStart, slotEnd, title.trim(), true);
   setCurrentTimetableIndex(0);
-  generateTimetables(sortOption);
-  setTimetables(getValidTimetables());
+  void requestTimetables(sortOption, setTimetables);
   onTimeBlockChange?.();
 };
 
@@ -238,8 +231,7 @@ export const handleTimeBlockUpdate = (
   addTimeBlocks(days, slotStart, slotEnd, title.trim(), true);
 
   setCurrentTimetableIndex(0);
-  generateTimetables(sortOption);
-  setTimetables(getValidTimetables());
+  void requestTimetables(sortOption, setTimetables);
   onTimeBlockChange?.();
 };
 
@@ -300,8 +292,7 @@ export const handleCalendarSelection = (
     }
 
     setCurrentTimetableIndex(0);
-    generateTimetables(sortOption);
-    setTimetables(getValidTimetables());
+    void requestTimetables(sortOption, setTimetables);
     onTimeBlockChange?.();
   }
 };
