@@ -1,4 +1,11 @@
-import { useState, useEffect, useRef, useCallback, useContext } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useContext,
+} from "react";
 import { useSnackbar } from "notistack";
 import { Check } from "lucide-react";
 import {
@@ -41,6 +48,12 @@ import {
   getValidTimetables,
 } from "@/lib/generator/timetableGeneration/timetableGeneration";
 import {
+  getDurationViewRange,
+  getVisibleTimetables,
+  getVisibleTimetableSignature,
+} from "@/components/generator/Calendar/utils/calendarViewUtils";
+import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
+import {
   removeAddedCourse,
   findCourseLabelByCode,
 } from "@/lib/generator/courseActions";
@@ -78,6 +91,34 @@ const isConflictAcknowledged = (acknowledged, info) => {
   return acknowledged.pinTargets.every((pin) => pinned.includes(pin));
 };
 
+function restoreSelectionFromArray(results, state, range) {
+  const visible = getVisibleTimetables(results, range);
+  if (!state.selection) {
+    const index = Math.min(state.i ?? 0, results.length - 1);
+    return { results, index: index < visible.length ? index : 0 };
+  }
+
+  const selected = results.find(
+    (timetable) => timetableSelectionKey(timetable) === state.selection,
+  );
+  if (!selected) return null;
+  const index = visible.indexOf(selected);
+  if (index >= 0) return { results, index };
+
+  // Keep the linked option as the representative if its visible meetings are
+  // identical to an earlier result in this week.
+  const key = getVisibleTimetableSignature(selected, range);
+  const representative = visible.findIndex(
+    (timetable) => getVisibleTimetableSignature(timetable, range) === key,
+  );
+  if (representative < 0) return null;
+  const reordered = results.slice();
+  const from = results.indexOf(selected);
+  const to = results.indexOf(visible[representative]);
+  [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+  return { results: reordered, index: representative };
+}
+
 function GeneratorPageContent() {
   usePageMeta({
     title: "Brock Visual TimeTable",
@@ -95,6 +136,10 @@ function GeneratorPageContent() {
   const { enqueueSnackbar } = useSnackbar();
   const { courseColors, restoreCourseColors } = useContext(CourseColorsContext);
   const [timetables, setTimetables] = useState([]);
+  const [restoringLink, setRestoringLink] = useState(() =>
+    new URLSearchParams(window.location.search).has("s"),
+  );
+  const [displayed, setDisplayed] = useState(null);
   const [selectedDuration, setSelectedDuration] = useState("");
   const [durations, setDurations] = useState([]);
   const [sortOption, setSortOption] = useState("default");
@@ -127,7 +172,14 @@ function GeneratorPageContent() {
     [],
   );
 
-  const currentTimetable = timetables[currentTimetableIndex] ?? null;
+  const currentTimetable =
+    displayed?.source === timetables &&
+    displayed.duration === selectedDuration &&
+    displayed.index === currentTimetableIndex
+      ? displayed.timetable
+      : null;
+  const shareExportPending =
+    restoringLink || !currentTimetable?.courses?.length;
 
   // Suppress the close warning after a successful button copy while the copied
   // link still matches the live timetable state. The URL's `s` parameter is the
@@ -271,11 +323,13 @@ function GeneratorPageContent() {
   }, []);
 
   // Keep the URL in sync with the current constraints and selected option.
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (restoringLink || (addedCourses.length && !currentTimetable)) return;
     syncUrlToState({
       addedCourses,
       sortOption,
       currentTimetableIndex,
+      currentTimetable,
       timetableType,
       term,
       timeBlockEvents: getTimeBlockEvents(),
@@ -291,6 +345,8 @@ function GeneratorPageContent() {
     timeBlockVersion,
     selectedDuration,
     courseColors,
+    currentTimetable,
+    restoringLink,
   ]);
 
   const showError = useCallback(() => {
@@ -322,7 +378,7 @@ function GeneratorPageContent() {
   }, [restoreCourseColors]);
 
   const restoreFromUrlState = useCallback(
-    async (encoded) => {
+    async (encoded, signal) => {
       // Step 1: Decode
       const state = decodeState(encoded);
       if (!state) {
@@ -369,6 +425,7 @@ function GeneratorPageContent() {
             state.tt,
             state.term,
           );
+          if (signal.aborted) return;
           storeCourseData(courseData);
           setAddedCourses((prev) => [...prev, courseLabel]);
           addPinnedComponent(`${cleanCourseCode} DURATION ${duration}`);
@@ -379,6 +436,7 @@ function GeneratorPageContent() {
           }
         }
       } catch (e) {
+        if (signal.aborted) return;
         resetToBlankSlate();
         showError();
         return;
@@ -396,14 +454,17 @@ function GeneratorPageContent() {
       }
       pinStrings.forEach((pin) => addPinnedComponent(pin));
 
-      // Step 6: Generate
+      const savedDuration =
+        restoredDurations.find((d) => d.split("-")[2] === state.sd) ??
+        restoredDurations[restoredDurations.length - 1] ??
+        "";
+      const savedRange = getDurationViewRange(savedDuration);
+
       const sortMap = { w: "sortByWaitingTime", d: "minimizeClassDays" };
       const sort = sortMap[state.sort] ?? "default";
       setSortOption(sort);
       generateTimetables(sort);
       const result = getValidTimetables();
-
-      // Step 7: Verify generation produced a real timetable.
       if (
         !result.length ||
         (result.length === 1 && !result[0].courses?.length)
@@ -413,13 +474,15 @@ function GeneratorPageContent() {
         return;
       }
 
-      // Step 8: Restore the duration timeline options, the duration view the
-      // user was on (matched by code), and the per-course colors.
+      const restored = restoreSelectionFromArray(result, state, savedRange);
+      if (!restored && state.selection) {
+        enqueueSnackbar(
+          "The saved sections could not be restored together. Showing available timetables for these courses.",
+          { variant: "warning" },
+        );
+      }
+
       setDurations(restoredDurations);
-      const savedDuration =
-        restoredDurations.find((d) => d.split("-")[2] === state.sd) ??
-        restoredDurations[restoredDurations.length - 1] ??
-        "";
       setSelectedDuration(savedDuration);
 
       // Default colors are deterministic by add order, so rebuild them and layer
@@ -432,19 +495,30 @@ function GeneratorPageContent() {
       Object.assign(restoredColors, state.col || {});
       restoreCourseColors(restoredColors);
 
-      setTimetables(result);
-      setCurrentTimetableIndex(
-        Math.min(state.i ?? 0, Math.max(0, result.length - 1)),
-      );
+      setTimetables(restored?.results ?? result);
+      setCurrentTimetableIndex(restored?.index ?? 0);
     },
-    [resetToBlankSlate, showError, restoreCourseColors],
+    [resetToBlankSlate, showError, restoreCourseColors, enqueueSnackbar],
   );
 
   // Restore from a shared URL once on mount.
   useEffect(() => {
     const encoded = initialEncodedRef.current;
-    if (!encoded) return;
-    restoreFromUrlState(encoded);
+    if (!encoded) {
+      setRestoringLink(false);
+      return;
+    }
+    const controller = new AbortController();
+    // Defer initial work so StrictMode's discarded effect does not mutate course data.
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      try {
+        await restoreFromUrlState(encoded, controller.signal);
+      } finally {
+        if (!controller.signal.aborted) setRestoringLink(false);
+      }
+    });
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -454,7 +528,7 @@ function GeneratorPageContent() {
         <NavbarComponent />
         <ShareFeatureBanner />
         <div className="pb-8 md:grid md:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] md:items-start md:gap-4">
-          <aside>
+          <aside inert={restoringLink ? "" : undefined}>
             <div className="workspace-surface mt-3 overflow-hidden md:mt-0">
               <div className="workspace-header border-b border-border/70 px-4 py-4">
                 <p className="workspace-page-title">Build your timetable</p>
@@ -513,6 +587,7 @@ function GeneratorPageContent() {
                   timetables={timetables}
                   durations={durations}
                   sortOption={sortOption}
+                  shareExportPending={shareExportPending}
                   onShareComplete={(timetableUrl) => {
                     copiedTimetableStateRef.current = new URL(
                       timetableUrl,
@@ -525,7 +600,11 @@ function GeneratorPageContent() {
             </div>
           </aside>
           <main className="mt-3 min-w-0 md:mt-0">
-            <div className="workspace-surface overflow-hidden">
+            <div
+              className="workspace-surface overflow-hidden"
+              aria-busy={restoringLink}
+              inert={restoringLink ? "" : undefined}
+            >
               <CalendarComponent
                 timetables={timetables}
                 setTimetables={setTimetables}
@@ -537,8 +616,14 @@ function GeneratorPageContent() {
                 setCurrentTimetableIndex={setCurrentTimetableIndex}
                 onTimeBlockChange={onTimeBlockChange}
                 term={term}
+                onDisplayedTimetableChange={setDisplayed}
               />
             </div>
+            {restoringLink && (
+              <p role="status" className="workspace-meta mt-2">
+                Opening shared timetable…
+              </p>
+            )}
           </main>
         </div>
         <ConflictDialog

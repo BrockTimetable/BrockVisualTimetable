@@ -1,11 +1,11 @@
 import { encodeState } from "./urlEncoder";
 import { defaultColorForIndex } from "@/lib/contexts/generator/courseColorPalette";
 import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
+import { timetableSelectionKey } from "./timetableSelection";
 
 /*
-Helpers that bridge the live generator state (singletons + React) and the URL
-codec. Shared links preserve the user's constraints and selected timetable
-position, allowing the recipient to browse the same sorted set of options.
+Shared links preserve the user's constraints and selected sections, allowing
+the recipient to browse other options without changing the explicit pins.
 */
 
 // Persist only explicit section pins. Course duration requirements are already
@@ -85,6 +85,7 @@ export function syncUrlToState({
   addedCourses,
   sortOption,
   currentTimetableIndex,
+  currentTimetable,
   timetableType,
   term,
   timeBlockEvents,
@@ -122,12 +123,13 @@ export function syncUrlToState({
   });
 
   const state = {
-    v: 3,
+    v: 4,
     tt: timetableType,
     term,
     c: addedCourses,
     p: extractPinnedSectionIds(),
     i: currentTimetableIndex,
+    selection: timetableSelectionKey(currentTimetable),
     sort: sortMap[sortOption],
     tb: timeBlockEvents.map((b) => ({
       d: b.daysOfWeek.trim(),

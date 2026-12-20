@@ -1,7 +1,7 @@
 import { deflateSync, inflateSync } from "fflate";
 
 /*
-URL state codec (format v3).
+URL state codec (format v4).
 
 Pipeline:
   state object -> binary pack -> deflate (fflate) -> base64url -> ?s=<string>
@@ -17,11 +17,12 @@ The format is tuned for short URLs:
     clustered IDs of a single term pack into ~1 byte each.
   - sd holds only the selected duration *code* ("2"); the date range is rebuilt
     from course data on restore.
-  - i holds the zero-based selected timetable position (v3 only).
+  - i holds the zero-based selected timetable position (v3+).
+  - selection holds the exact section choices (v4+).
   - col holds only user-customized colors; defaults are re-derived from order.
 */
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -113,7 +114,7 @@ const writeBinary = (state) => {
   };
 
   // [1 byte] version. Preserve explicit older versions for callers that need
-  // to produce legacy links; current callers use v3.
+  // to produce legacy links.
   const version = state.v ?? SCHEMA_VERSION;
   bytes.push(version);
 
@@ -170,6 +171,11 @@ const writeBinary = (state) => {
 
   // v3: zero-based selected timetable position. Old v2 links omit it.
   if (version >= 3) pushVarint(Math.max(0, Math.trunc(state.i ?? 0)));
+  if (version >= 4) {
+    const selection = textEncoder.encode(state.selection || "");
+    pushVarint(selection.length);
+    pushBytes(selection);
+  }
 
   return new Uint8Array(bytes);
 };
@@ -216,8 +222,7 @@ const readBinary = (bytes) => {
     return result >>> 0;
   };
 
-  // v2 links remain readable. v3 adds the selected timetable index after
-  // colors, so the version is needed to know whether another field follows.
+  // v2 and v3 links remain readable without a section selection.
   const version = readByte();
 
   // tt + term
@@ -271,12 +276,15 @@ const readBinary = (bytes) => {
   }
 
   const selectedIndex = version >= 3 ? readVarint() : undefined;
+  const selection =
+    version >= 4 ? textDecoder.decode(readBytes(readVarint())) : "";
 
   const state = { v: version, tt, term, c, p, tb };
   if (sort) state.sort = sort;
   if (sd) state.sd = sd;
   if (Object.keys(col).length) state.col = col;
   if (selectedIndex !== undefined) state.i = selectedIndex;
+  if (selection) state.selection = selection;
   return state;
 };
 
