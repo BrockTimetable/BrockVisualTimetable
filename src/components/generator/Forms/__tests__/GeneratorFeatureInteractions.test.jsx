@@ -14,6 +14,8 @@ import {
 import InputFormTop from "../InputFormTopComponent";
 import InputFormBottom from "../InputFormBottomComponent";
 import CourseSearchComponent from "../CourseSearch/CourseSearchComponent";
+import CourseListItemComponent from "../CourseList/CourseListItemComponent";
+import { CourseColorsProvider } from "@/lib/contexts/generator/CourseColorsContext";
 import ExportCalendarButton from "../../Export/ExportCalendarButton";
 import ShareTimetableButton from "../../Export/ShareTimetableButton";
 
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   enqueueSnackbar: vi.fn(),
   getCourse: vi.fn(),
   getNameList: vi.fn(),
+  getCourseData: vi.fn(),
   storeCourseData: vi.fn(),
   removeCourseData: vi.fn(),
   generateTimetables: vi.fn(),
@@ -46,6 +49,7 @@ vi.mock("@/lib/generator/fetchData", () => ({
 }));
 
 vi.mock("@/lib/generator/courseData", () => ({
+  getCourseData: mocks.getCourseData,
   storeCourseData: mocks.storeCourseData,
   removeCourseData: mocks.removeCourseData,
 }));
@@ -188,6 +192,7 @@ describe("generator feature interactions", () => {
     vi.clearAllMocks();
     mocks.getNameList.mockResolvedValue([]);
     mocks.getCourse.mockResolvedValue(courseData);
+    mocks.getCourseData.mockReturnValue({ COSC1P02: courseData });
     mocks.getValidTimetables.mockReturnValue(generatedTimetables);
     mocks.getGenerationPerformance.mockReturnValue({
       generationStartTime: 0,
@@ -199,6 +204,16 @@ describe("generator feature interactions", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("shows the fetched course title before the calendar selects a section", () => {
+    render(
+      <CourseColorsProvider>
+        <CourseListItemComponent course="COSC 1P02 D2" removeCourse={vi.fn()} />
+      </CourseColorsProvider>,
+    );
+
+    expect(screen.getByText(courseData.courseName)).toBeTruthy();
   });
 
   it("adds a searched course, pins its duration, and generates timetables", async () => {

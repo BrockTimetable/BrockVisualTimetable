@@ -28,6 +28,45 @@ import {
   packedBuffers,
 } from "./packedTimetables";
 
+function rankPackedTimetables(data, scorer) {
+  const gaps = new Float64Array(data.length);
+  const days = new Uint8Array(data.length);
+  let minGap = Infinity;
+  let maxGap = -Infinity;
+  let maxDays = 0;
+  for (let row = 0; row < data.length; row++) {
+    const { waitingTime, classDays } = scorer(coursesAt(data, row));
+    gaps[row] = waitingTime;
+    days[row] = classDays;
+    minGap = Math.min(minGap, waitingTime);
+    maxGap = Math.max(maxGap, waitingTime);
+    maxDays = Math.max(maxDays, days[row]);
+  }
+
+  // Scores are in half-hour increments. Use stable counting sort when the
+  // number of possible scores is smaller than the result set.
+  const dayCount = maxDays + 1;
+  const bucketCount = ((maxGap - minGap) / 30 + 1) * dayCount;
+  const order = new Uint32Array(data.length);
+  if (!Number.isSafeInteger(bucketCount) || bucketCount >= data.length) {
+    for (let row = 0; row < data.length; row++) order[row] = row;
+    return order.sort((a, b) => gaps[a] - gaps[b] || days[a] - days[b]);
+  }
+
+  const offsets = new Uint32Array(bucketCount);
+  const bucketFor = (row) => ((gaps[row] - minGap) / 30) * dayCount + days[row];
+  for (let row = 0; row < data.length; row++) offsets[bucketFor(row)]++;
+  let start = 0;
+  for (let bucket = 0; bucket < offsets.length; bucket++) {
+    const count = offsets[bucket];
+    offsets[bucket] = start;
+    start += count;
+  }
+  for (let row = 0; row < data.length; row++)
+    order[offsets[bucketFor(row)]++] = row;
+  return order;
+}
+
 export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
   let overridden = false;
   const onOverride = () => {
@@ -75,19 +114,7 @@ export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
   }
   const scorer =
     !data.hasConflicts && validCount > 1 && createTimetableScorer(sort);
-  if (scorer) {
-    const gaps = new Float64Array(data.length);
-    const days = new Uint8Array(data.length);
-    const order = new Uint32Array(data.length);
-    for (let index = 0; index < data.length; index++) {
-      const { waitingTime, classDays } = scorer(coursesAt(data, index));
-      gaps[index] = waitingTime;
-      days[index] = classDays;
-      order[index] = index;
-    }
-    order.sort((a, b) => gaps[a] - gaps[b] || days[a] - days[b]);
-    data.order = order;
-  }
+  if (scorer) data.order = rankPackedTimetables(data, scorer);
   return {
     data,
     overridden,
