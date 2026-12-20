@@ -365,27 +365,4 @@ describe("generator feature interactions", () => {
     expect(document.execCommand).toHaveBeenCalledWith("copy");
     expect(onShareComplete).toHaveBeenCalledOnce();
   });
-
-  it("disables copying and exporting while the displayed timetable updates", async () => {
-    render(
-      <>
-        <ShareTimetableButton timetables={generatedTimetables} pending />
-        <ExportCalendarButton
-          timetables={generatedTimetables}
-          durations={[]}
-          pending
-        />
-      </>,
-    );
-    const share = screen.getByRole("button", { name: "Copy timetable link" });
-    const exportButton = screen.getByRole("button", {
-      name: "Export .ics file",
-    });
-    expect(share.disabled).toBe(true);
-    expect(exportButton.disabled).toBe(true);
-    await userEvent.click(share);
-    await userEvent.click(exportButton);
-    expect(document.execCommand).not.toHaveBeenCalled();
-    expect(mocks.exportCal).not.toHaveBeenCalled();
-  });
 });

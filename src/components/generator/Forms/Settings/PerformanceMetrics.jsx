@@ -1,9 +1,9 @@
-import { getWorkerGenerationPerformance } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
+import { getGenerationPerformance } from "@/lib/generator/timetableGeneration/timetableGeneration";
 
 export default function PerformanceMetrics() {
   if (!import.meta.env.DEV) return null;
 
-  const metrics = getWorkerGenerationPerformance();
+  const metrics = getGenerationPerformance();
   if (metrics.generationStartTime === 0 || metrics.generationEndTime === 0) {
     return null;
   }

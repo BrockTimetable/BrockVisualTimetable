@@ -20,17 +20,7 @@ export const calculateNavigationDate = (startDate) => {
   return navigationDate;
 };
 
-export function getDurationViewRange(duration) {
-  const startUnix = Number(duration?.split("-")[0]);
-  if (!Number.isFinite(startUnix) || startUnix <= 0) return null;
-  const start = calculateNavigationDate(new Date(startUnix * 1000));
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 7);
-  return { start, end };
-}
-
-export const getViewRangeSeconds = (viewRange) => {
+const getViewRangeSeconds = (viewRange) => {
   if (!viewRange?.start || !viewRange?.end) {
     return null;
   }
@@ -61,46 +51,49 @@ const buildComponentSignature = (component, type, range) => {
   return `${type}:${baseId}:${duration}`;
 };
 
-export const getCourseSignature = (course, range) => {
-  const componentSignatures = [];
-
-  for (const component of course.mainComponents || []) {
-    const signature = buildComponentSignature(component, "MAIN", range);
-    if (signature) componentSignatures.push(signature);
+export const getVisibleTimetableSignature = (timetable, viewRange) => {
+  if (!timetable?.courses || !viewRange) {
+    return null;
   }
 
-  const { lab, tutorial, seminar } = course.secondaryComponents || {};
-  const labSignature = buildComponentSignature(lab, "LAB", range);
-  const tutorialSignature = buildComponentSignature(tutorial, "TUT", range);
-  const seminarSignature = buildComponentSignature(seminar, "SEM", range);
-  if (labSignature) componentSignatures.push(labSignature);
-  if (tutorialSignature) componentSignatures.push(tutorialSignature);
-  if (seminarSignature) componentSignatures.push(seminarSignature);
-  if (componentSignatures.length === 0) return null;
-
-  return `${course.courseCode}|${componentSignatures.sort().join(",")}`;
-};
-
-const buildTimetableSignature = (timetable, courseSignature) => {
-  if (!timetable?.courses) return null;
+  const range = getViewRangeSeconds(viewRange);
   const courseSignatures = [];
-  for (const course of timetable.courses) {
-    const signature = courseSignature(course);
-    if (signature) courseSignatures.push(signature);
-  }
+
+  timetable.courses.forEach((course) => {
+    const componentSignatures = [];
+
+    if (course.mainComponents) {
+      course.mainComponents.forEach((component) => {
+        const signature = buildComponentSignature(component, "MAIN", range);
+        if (signature) componentSignatures.push(signature);
+      });
+    }
+
+    if (course.secondaryComponents) {
+      const { lab, tutorial, seminar } = course.secondaryComponents;
+      const labSignature = buildComponentSignature(lab, "LAB", range);
+      const tutSignature = buildComponentSignature(tutorial, "TUT", range);
+      const semSignature = buildComponentSignature(seminar, "SEM", range);
+
+      if (labSignature) componentSignatures.push(labSignature);
+      if (tutSignature) componentSignatures.push(tutSignature);
+      if (semSignature) componentSignatures.push(semSignature);
+    }
+
+    if (componentSignatures.length > 0) {
+      componentSignatures.sort();
+      courseSignatures.push(
+        `${course.courseCode}|${componentSignatures.join(",")}`,
+      );
+    }
+  });
+
   if (courseSignatures.length === 0) {
     return "no-visible-courses";
   }
 
-  return courseSignatures.sort().join("||");
-};
-
-export const getVisibleTimetableSignature = (timetable, viewRange) => {
-  if (!viewRange) return null;
-  const range = getViewRangeSeconds(viewRange);
-  return buildTimetableSignature(timetable, (course) =>
-    getCourseSignature(course, range),
-  );
+  courseSignatures.sort();
+  return courseSignatures.join("||");
 };
 
 export const getVisibleCandidates = (candidates, viewRange) => {
@@ -109,50 +102,31 @@ export const getVisibleCandidates = (candidates, viewRange) => {
 
   const uniqueSignatures = new Set();
   const visibleCandidates = [];
-  const range = getViewRangeSeconds(viewRange);
-  const courseIds = new WeakMap();
-  const signatureIds = new Map();
 
-  const getCourseId = (course) => {
-    let id = courseIds.get(course);
-    if (id === undefined) {
-      const signature = getCourseSignature(course, range);
-      if (!signatureIds.has(signature)) {
-        signatureIds.set(
-          signature,
-          signature === null ? null : signatureIds.size,
-        );
-      }
-      id = signatureIds.get(signature);
-      courseIds.set(course, id);
-    }
-    return id;
-  };
-
-  for (const candidate of candidates) {
-    const timetable = candidate?.timetable || candidate;
-    if (!timetable?.courses) {
+  candidates.forEach((candidate) => {
+    const timetable = candidate.timetable || candidate;
+    const signature = getVisibleTimetableSignature(timetable, viewRange);
+    if (signature == null) {
       visibleCandidates.push(candidate);
-      continue;
+      return;
     }
 
-    const ids = [];
-    for (const course of timetable.courses) {
-      const id = getCourseId(course);
-      if (id !== null) ids.push(id);
-    }
-    const signature = ids.sort((a, b) => a - b).join(",");
     if (!uniqueSignatures.has(signature)) {
       uniqueSignatures.add(signature);
       visibleCandidates.push(candidate);
     }
-  }
+  });
 
   return visibleCandidates;
 };
 
 export const getVisibleTimetables = (timetables, viewRange) =>
-  getVisibleCandidates(timetables, viewRange);
+  Array.isArray(timetables)
+    ? getVisibleCandidates(
+        timetables.map((timetable) => ({ timetable })),
+        viewRange,
+      ).map(({ timetable }) => timetable)
+    : [];
 
 // Get calendar view notification message
 export const getCalendarViewNotificationMessage = (startDate) => {

@@ -1,6 +1,3 @@
-// Brock uses one character per weekday, with optional whitespace between codes.
-export const parseMeetingDays = (days) => days.replace(/\s/g, "").split("");
-
 // Converts string time (e.g., "830", "1430") to calendar slot index
 export const timeToSlot = (time) => {
   const timeCache = {
@@ -59,11 +56,12 @@ export const calculateBlockedPercentage = (component, timeSlots) => {
   if (!time || /[a-zA-Z]/.test(time)) return 100;
 
   const [startSlot, endSlot] = time.split("-").map((t) => timeToSlot(t.trim()));
+  const daysArray = days.replace(/\s/g, "").split("");
 
   let totalSlots = 0;
   let blockedSlots = 0;
 
-  for (const day of parseMeetingDays(days)) {
+  for (const day of daysArray) {
     for (let slot = startSlot; slot < endSlot; slot++) {
       totalSlots++;
       if (timeSlots[day][slot]) {

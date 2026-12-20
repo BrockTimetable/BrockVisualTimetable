@@ -80,8 +80,8 @@ const componentMeetings = (course) => {
   });
 };
 
-function calculateScheduleMetrics(timetable, getMeetings) {
-  const meetings = (timetable?.courses || []).flatMap(getMeetings);
+export const getScheduleMetrics = (timetable) => {
+  const meetings = (timetable?.courses || []).flatMap(componentMeetings);
   const byDay = new Map();
   meetings.forEach((meeting) => {
     if (!byDay.has(meeting.day)) byDay.set(meeting.day, []);
@@ -115,32 +115,7 @@ function calculateScheduleMetrics(timetable, getMeetings) {
       (a, b) => DAY_CODES.indexOf(a) - DAY_CODES.indexOf(b),
     ),
   };
-}
-
-export const getScheduleMetrics = (timetable) =>
-  calculateScheduleMetrics(timetable, componentMeetings);
-
-export function createMetricsCalculator() {
-  const meetingsByCourse = new WeakMap();
-  const getMeetings = (course) => {
-    let meetings = meetingsByCourse.get(course);
-    if (!meetings) {
-      meetings = componentMeetings(course);
-      meetingsByCourse.set(course, meetings);
-    }
-    return meetings;
-  };
-  return (timetable) => calculateScheduleMetrics(timetable, getMeetings);
-}
-
-export function buildScheduleCandidates(timetables, optionId) {
-  const metricsFor = createMetricsCalculator();
-  return timetables.map((timetable, index) => ({
-    id: optionId(index),
-    timetable,
-    metrics: metricsFor(timetable),
-  }));
-}
+};
 
 const values = (value) => (Array.isArray(value) ? value : []);
 
@@ -220,26 +195,24 @@ export const describeOption = (id, timetable, preferences, cachedMetrics) => {
   };
 };
 
-export const rankScheduleOptions = (candidates, preferences = {}) => {
-  const hard = preferences.hard || {};
-  const ranked = [];
-  for (const candidate of candidates) {
-    const metrics =
-      candidate.metrics || getScheduleMetrics(candidate.timetable);
-    if (matchesHardPreferences(metrics, hard)) {
-      ranked.push({
-        candidate: { ...candidate, metrics },
-        score: scoreSchedule(metrics, preferences),
-      });
-    }
-  }
-  ranked.sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.candidate.metrics.totalGapMinutes - b.candidate.metrics.totalGapMinutes,
-  );
-  return ranked.map(({ candidate }) => candidate);
-};
+export const rankScheduleOptions = (candidates, preferences = {}) =>
+  candidates
+    .map((candidate) => ({
+      ...candidate,
+      // Agent searches repeatedly rank the same generated candidates. Keep the
+      // expensive meeting/gap calculation produced at generation time.
+      metrics: candidate.metrics || getScheduleMetrics(candidate.timetable),
+    }))
+    .filter((candidate) =>
+      matchesHardPreferences(candidate.metrics, preferences.hard || {}),
+    )
+    .sort((a, b) => {
+      const scoreDifference =
+        scoreSchedule(b.metrics, preferences) -
+        scoreSchedule(a.metrics, preferences);
+      if (scoreDifference !== 0) return scoreDifference;
+      return a.metrics.totalGapMinutes - b.metrics.totalGapMinutes;
+    });
 
 export const toTimeSlots = (blocks) => {
   const slots = {};

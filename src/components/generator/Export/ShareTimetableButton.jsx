@@ -1,5 +1,4 @@
 import PropTypes from "prop-types";
-import { isTimetableGenerationPending } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
 import { useSnackbar } from "notistack";
 import { Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,21 +26,14 @@ const copyToClipboard = async (text) => {
   }
 };
 
-export default function ShareTimetableButton({
-  timetables,
-  pending = false,
-  onShareComplete,
-}) {
+export default function ShareTimetableButton({ timetables, onShareComplete }) {
   const { enqueueSnackbar } = useSnackbar();
 
   // The URL only encodes a shareable snapshot once a real timetable exists.
   const canShare =
-    !pending &&
-    timetables.length > 0 &&
-    (timetables.at(0)?.courses?.length ?? 0) > 0;
+    timetables.length > 0 && (timetables[0]?.courses?.length ?? 0) > 0;
 
   const handleShare = async () => {
-    if (!canShare || isTimetableGenerationPending()) return;
     const timetableUrl = window.location.href;
     try {
       await copyToClipboard(timetableUrl);
@@ -77,9 +69,7 @@ export default function ShareTimetableButton({
       title={
         canShare
           ? "Copy a link to this exact timetable"
-          : pending
-            ? "Wait for the timetable to update"
-            : "Add a course to create a shareable timetable"
+          : "Add a course to create a shareable timetable"
       }
     >
       <Share2 />
@@ -89,8 +79,6 @@ export default function ShareTimetableButton({
 }
 
 ShareTimetableButton.propTypes = {
-  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
-    .isRequired,
-  pending: PropTypes.bool,
+  timetables: PropTypes.array.isRequired,
   onShareComplete: PropTypes.func,
 };

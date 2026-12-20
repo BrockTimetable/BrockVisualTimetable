@@ -2,72 +2,6 @@
 
 This document explains how timetable generation works in this project. It is the major and critical part of the project and as such has its own documentation separate from the rest of the project.
 
-## Evaluating changes
-
-Use the repository's Node version (`.nvmrc`) and install dependencies with `npm ci`.
-
-```sh
-npm run eval:timetable
-npm run bench:timetable -- --out .codex/timetable-eval/baseline.json
-```
-
-The correctness suite runs the original regression tests and checks exact schedule sets against an independent half-hour occupancy oracle for 300 small catalogs. It also covers linked components, pins, blocks and overrides, sorting, conflict fallback, complete searches above the former cap, and preview isolation.
-
-After modifying the solver, run the correctness suite again and compare performance on the same machine and Node version.
-
-```sh
-npm run eval:timetable
-npm run bench:timetable -- --baseline .codex/timetable-eval/baseline.json --out .codex/timetable-eval/after.json
-```
-
-Use `--list` to see the workloads. Repeat `--case ID` to select multiple cases. For example, `npm run bench:timetable -- --case cap-rank-waiting --samples 25` runs only the wait-time ranking workload.
-
-Each workload runs three warm-ups and 15 measured runs by default. The report saves raw timings, median and 95th percentile latency, the machine and revision, and the candidate and result counts. It times the generator in Node using the application's entry points. Fixture setup, fetching, application startup, and calendar rendering are outside the timed window. Preview results have no public processed-candidate counter.
-
-A comparison marks changes to the workload input and to the ordered schedule results or warning flags. Review an output change before interpreting a time improvement. The `solution-after-cap` fixture has 65,536 valid schedules past the former 50,000-candidate cap, so a comparison with the capped baseline reports an output change. The processed count now measures complete schedules reached after pruning partial schedules.
-
-### Browser workers and result storage
-
-The browser sends the current course data, pins, and time blocks to a worker. The same search used by the Node eval writes each result as a row of section-option indexes. A typed array records the result order when ranking is requested. The calendar materializes individual timetables as the user navigates, keeping a small cache of recently read results.
-
-Calendar deduplication, export variant counts, and WebMCP preference ranking run in workers for these compact results. A new generation request cancels the previous one. Preview requests are independent of the current calendar. For browser comparisons, measure elapsed time through view filtering separately from time spent on the UI thread. The Node benchmark measures solver work and excludes worker startup, message transfer, and calendar view filtering.
-
-Shared links store the selected section IDs separately from the user's pins. For older links that only store a position, a worker resolves that position using the deployed generator's ordering and candidate limit. The current generator then selects those sections if they still form an available timetable. If the sections can no longer be restored together, the calendar opens the available results and displays a warning.
-
-### Lean reference model
-
-Install [Lean with Elan](https://lean-lang.org/install/) and make `lake` available on your PATH. The [verification project](../verification/timetable/lean-toolchain) pins its own toolchain and uses the Lean standard library.
-
-```sh
-npm run eval:timetable:lean
-npm run eval:timetable:lean -- --case solution-after-cap
-```
-
-The command compiles the [Lean model and proofs](../verification/timetable/BrockTimetable.lean) and compares its ordered valid schedules and fallback ties against the JavaScript search on the benchmark workloads. Each choice is identified by its index in its course group, so the comparison also checks counts and ordering when two choices have the same meeting times.
-
-- `mem_solve_iff` proves that a timetable appears in the reference results exactly when it chooses one eligible option per course and has no internal or cross-course meeting clashes.
-- `mem_leastConflicting_iff` proves that the fallback contains every eligible timetable tied at the lowest positive cross-course clash count.
-- The [CLI](../verification/timetable/Main.lean) independently reads raw meeting days, times, and dates. It checks half-open clock intervals and inclusive date ranges, and includes a regression for Brock's `M WR` format.
-
-The comparison takes eligible section groups from the production preprocessor, after section linking, pins, duration filters, and time blocks. The proofs cover the Lean search and fallback on those groups. The regular JavaScript eval covers preprocessing, user-selected ranking, and calendar integration.
-
-### Brock program workloads
-
-The Fall 2026 and Winter 2027 workloads use representative first-year course choices from the program calendar and published Fall/Winter section records. They include core courses and sample context credits or electives. The course lists represent possible student choices. Seat availability, individual registration, and section restrictions are outside the snapshot.
-
-| Program                 | Published course requirements                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| Computer Science        | [BSc Honours, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10355)             |
-| Business Administration | [BBA, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10189)                     |
-| Kinesiology             | [BKin, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10124)                    |
-| Psychology              | [BA Comprehensive Stream, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10175) |
-| Biological Sciences     | [BSc Honours, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10331)             |
-| Nursing                 | [BScN, Year 1](https://calendar.brocku.ca/preview_program.php?catoid=23&poid=10130)                    |
-
-The [section snapshot](../src/lib/generator/timetableGeneration/__eval__/fixtures/brock-fall-winter-2026.csv) was retrieved December 19, 2026 from [BrockTimetable's public Fall/Winter data](https://brocktimetable.connorbernard.com/api/getCourse?courseCode=COSC1P02&timetableType=UG&session=FW), which showed a [December 6 import](https://brocktimetable.connorbernard.com/api/dataAge?timetableType=UG&session=FW). It retains all sections and meeting rows for each selected duration, including both terms of the full-year Psychology course, and omits instructor names. [Brock Registrar timetable](https://brocku.ca/guides-and-timetables/timetables/)
-
-The benchmark independently checks overlaps in every program result the generator labels valid. That audit runs after timing and reports how many schedules have missed clashes, plus an example pair. The Biology Physics variant exercises an unavoidable published clash between BIOL 1P96 and PHYS 1P91. Three regression specs cover clashes involving mixed weekday formats such as `M WR` and `TW F`.
-
 ## timetableGeneration Directory
 
 The timetableGeneration directory is the location within the project that strictly only holds all the code necessary to generate timetables. Timetable generation code is the code that actually creates the valid set of combinations of courses. It does NOT include things like creating the events in the calendar or adding them.
@@ -116,27 +50,28 @@ Filters down component options based on user constraints:
 
 ### **combinationUtils.js**
 
-Generates options for each course.
+Generates combinations of course components into full timetable options:
 
-- **`generateSingleCourseCombinations(course, timeSlots, options)`**: Applies pins and time blocks and enumerates linked lecture, lab, tutorial, and seminar choices.
-
----
-
-### **searchUtils.js**
-
-**`searchTimetables(courseCombinations, options)`** adds course options in order. It skips internally conflicting choices and stops exploring a partial timetable as soon as two selected courses clash. If the complete search finds no conflict-free timetable, the fallback keeps every timetable tied for the fewest reported cross-course clashes. Cached pairwise checks are shared across branches.
+- **`cartesianProduct(arrays)`**: Creates a Cartesian product of input arrays (i.e., all possible combinations of items across arrays), with truncation logic to prevent performance overload.
+- **`generateSingleCourseCombinations(course, timeSlots, enableFallback)`**: Builds all valid lecture + lab + tutorial + seminar combinations for a single course, using the filter utilities.
+- **`generateTimetableCombinations(courseCombinations, performanceMetrics)`**: Combines all per-course combinations into full timetable candidates. Tracks performance and prevents excessive growth.
 
 ---
 
 ### **validateUtils.js**
 
-Prepares meeting intervals and checks for shared weekdays, overlapping dates, and overlapping times.
+Validates and checks schedule consistency for a given timetable:
+
+- **`isTimetableValid(timetable)`**: Checks that no class components in the timetable overlap in date, time, or day. Returns `true` only if the entire timetable is conflict-free.
 
 ---
 
 ### **sortUtils.js**
 
-**`sortTimetables(timetables, sortOption)`** calculates waiting time and class-day scores once per timetable before sorting.
+Used to score and sort timetables for user-friendly display:
+
+- **`calculateWaitingTime(timetable)`**: Calculates the total "dead time" between classes on the same day (in minutes).
+- **`calculateClassDays(timetable)`**: Returns the number of distinct days in the week that have classes scheduled.
 
 ---
 
@@ -146,7 +81,8 @@ Centralizes UI-related functions for UI changes such as notification related to 
 
 - **`emitNoValidTimetablesFound()`**: Triggers a UI error notification when no valid timetables can be generated.
 - **`emitTimetableOverridden()`**: Triggers a UI warning when user-defined time blocks are overridden to make generation possible.
-- **`clearOverriddenFlag()`**: Clears the time-block override notice before a new search.
+- **`emitTruncationWarning()`**: Notifies that some timetable combinations were truncated due to size.
+- **`clearOverriddenFlag()` / `clearTruncationFlag()`**: Removes truncation notification info icon.
 - **`sortTimetableIndexReset(newSort, prevSort)`**: Resets the UI’s current timetable index when the sort option changes. Although it does not directly notify the user it is a UI Event driven state change.
 
 ---

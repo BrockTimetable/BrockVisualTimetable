@@ -6,8 +6,6 @@ import ShareTimetableButton from "../../Export/ShareTimetableButton";
 export default function ExportOptions({
   timetables,
   durations,
-  pending,
-  displayedTimetable,
   onShareComplete,
   onExportComplete,
 }) {
@@ -16,14 +14,11 @@ export default function ExportOptions({
       <div className="flex flex-col gap-2">
         <ShareTimetableButton
           timetables={timetables}
-          pending={pending}
           onShareComplete={onShareComplete}
         />
         <ExportCalendarButton
           timetables={timetables}
           durations={durations}
-          pending={pending}
-          displayedTimetable={displayedTimetable}
           onExportComplete={onExportComplete}
         />
       </div>
@@ -32,11 +27,8 @@ export default function ExportOptions({
 }
 
 ExportOptions.propTypes = {
-  timetables: PropTypes.oneOfType([PropTypes.array, PropTypes.object])
-    .isRequired,
+  timetables: PropTypes.array.isRequired,
   durations: PropTypes.arrayOf(PropTypes.string).isRequired,
-  pending: PropTypes.bool,
-  displayedTimetable: PropTypes.object,
   onShareComplete: PropTypes.func,
   onExportComplete: PropTypes.func,
 };
