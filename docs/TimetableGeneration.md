@@ -24,7 +24,7 @@ Use `--list` to see the workloads. Repeat `--case ID` to select multiple cases. 
 
 Each workload runs three warm-ups and 15 measured runs by default. The report saves raw timings, median and 95th percentile latency, the machine and revision, and the candidate and result counts. It times the generator in Node using the application's entry points. Fixture setup, fetching, application startup, and calendar rendering are outside the timed window. Preview results have no public processed-candidate counter.
 
-A comparison marks changes to the workload input and to the ordered schedule results or warning flags. Review an output change before interpreting a time improvement. The `solution-after-cap` fixture has 65,536 valid schedules past the former 50,000-candidate cap, so a comparison with the capped baseline reports an output change. The deployed generator stops after 50,000 candidates.
+A comparison marks changes to the workload input and to the ordered schedule results or warning flags. Review an output change before interpreting a time improvement. The `solution-after-cap` fixture has 65,536 valid schedules past the former 50,000-candidate cap, so a comparison with the capped baseline reports an output change. The processed count now measures complete schedules reached after pruning partial schedules.
 
 ### Brock program workloads
 
@@ -43,13 +43,9 @@ The [section snapshot](../src/lib/generator/timetableGeneration/__eval__/fixture
 
 The benchmark independently checks overlaps in every program result the generator labels valid. That audit runs after timing and reports how many schedules have missed clashes, plus an example pair. The Biology Physics variant exercises an unavoidable published clash between BIOL 1P96 and PHYS 1P91. Three regression specs cover clashes involving mixed weekday formats such as `M WR` and `TW F`.
 
-### Deployed baseline
-
-The reference run uses deployed revision `726e94c` and the fixtures in this change. The independent audit found 3,821 schedules labeled clash-free with a meeting overlap across three Brock workloads. The synthetic case with all solutions beyond the 50,000-candidate cutoff returned zero valid schedules. Known failures are marked as expected until the generator changes land.
-
 ### Shared links
 
-New links store the selected section IDs separately from the user's pins. Opening a link selects those sections even if their position changes. Older links resolve against the deployed generator's result order and are upgraded after opening. The calendar warns before showing alternatives if the saved sections can no longer be restored together.
+New links store the selected sections separately from explicit pins. Older links replay the deployed generator's order and candidate cutoff to look up the corresponding sections. If the saved sections are no longer available together, the calendar warns before showing alternatives.
 
 ## timetableGeneration Directory
 
@@ -99,28 +95,27 @@ Filters down component options based on user constraints:
 
 ### **combinationUtils.js**
 
-Generates combinations of course components into full timetable options:
+Generates options for each course.
 
-- **`cartesianProduct(arrays)`**: Creates a Cartesian product of input arrays (i.e., all possible combinations of items across arrays), with truncation logic to prevent performance overload.
-- **`generateSingleCourseCombinations(course, timeSlots, enableFallback)`**: Builds all valid lecture + lab + tutorial + seminar combinations for a single course, using the filter utilities.
-- **`generateTimetableCombinations(courseCombinations, performanceMetrics)`**: Combines all per-course combinations into full timetable candidates. Tracks performance and prevents excessive growth.
+- **`generateSingleCourseCombinations(course, timeSlots, options)`**: Applies pins and time blocks and enumerates linked lecture, lab, tutorial, and seminar choices.
+
+---
+
+### **searchUtils.js**
+
+**`searchTimetables(courseCombinations, options)`** adds course options in order. It skips internally conflicting choices and stops exploring a partial timetable as soon as two selected courses clash. If the complete search finds no conflict-free timetable, the fallback keeps every timetable tied for the fewest reported cross-course clashes. Cached pairwise checks are shared across branches.
 
 ---
 
 ### **validateUtils.js**
 
-Validates and checks schedule consistency for a given timetable:
-
-- **`isTimetableValid(timetable)`**: Checks that no class components in the timetable overlap in date, time, or day. Returns `true` only if the entire timetable is conflict-free.
+Prepares meeting intervals and checks for shared weekdays, overlapping dates, and overlapping times.
 
 ---
 
 ### **sortUtils.js**
 
-Used to score and sort timetables for user-friendly display:
-
-- **`calculateWaitingTime(timetable)`**: Calculates the total "dead time" between classes on the same day (in minutes).
-- **`calculateClassDays(timetable)`**: Returns the number of distinct days in the week that have classes scheduled.
+**`sortTimetables(timetables, sortOption)`** calculates waiting time and class-day scores once per timetable before sorting.
 
 ---
 
@@ -130,8 +125,7 @@ Centralizes UI-related functions for UI changes such as notification related to 
 
 - **`emitNoValidTimetablesFound()`**: Triggers a UI error notification when no valid timetables can be generated.
 - **`emitTimetableOverridden()`**: Triggers a UI warning when user-defined time blocks are overridden to make generation possible.
-- **`emitTruncationWarning()`**: Notifies that some timetable combinations were truncated due to size.
-- **`clearOverriddenFlag()` / `clearTruncationFlag()`**: Removes truncation notification info icon.
+- **`clearOverriddenFlag()`**: Clears the time-block override notice before a new search.
 - **`sortTimetableIndexReset(newSort, prevSort)`**: Resets the UI’s current timetable index when the sort option changes. Although it does not directly notify the user it is a UI Event driven state change.
 
 ---

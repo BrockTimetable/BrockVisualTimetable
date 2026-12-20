@@ -1,6 +1,6 @@
 // Derives the highlight keys and user-facing summary for a single timetable's
 // set of conflicting component pairs.
-const buildConflictData = (conflicts) => {
+export const buildConflictData = (conflicts) => {
   const conflictKeys = new Set();
   const involvedCoursesMap = new Map();
   const pinTargetMap = new Map();
@@ -48,33 +48,19 @@ const buildConflictData = (conflicts) => {
  * Returns null when there is nothing meaningful to surface (no candidates, or
  * the best candidates have no cross-course conflicts to report).
  */
-export const buildConflictFallback = (allPossibleTimetables, findConflicts) => {
-  let minConflictCount = Infinity;
-  let bestGroup = [];
+export const buildConflictFallback = (bestTimetables, findConflicts) => {
+  if (bestTimetables.length === 0) return null;
 
-  for (const timetable of allPossibleTimetables) {
-    const conflicts = findConflicts(timetable);
-    if (conflicts.length === 0) continue; // unreachable for a valid timetable
-    if (conflicts.length < minConflictCount) {
-      minConflictCount = conflicts.length;
-      bestGroup = [{ timetable, conflicts }];
-    } else if (conflicts.length === minConflictCount) {
-      bestGroup.push({ timetable, conflicts });
-    }
-  }
-
-  if (bestGroup.length === 0) {
-    return null;
-  }
-
-  // The summary/pins shown in the dialog are taken from a representative
-  // candidate; tied candidates share the same unavoidable clash.
-  const representative = buildConflictData(bestGroup[0].conflicts);
-
+  // The dialog describes the first minimum-conflict timetable in search order.
+  const representative = buildConflictData(findConflicts(bestTimetables[0]));
   return {
-    timetables: bestGroup.map(({ timetable, conflicts }) => ({
-      timetable,
-      conflictKeys: buildConflictData(conflicts).conflictKeys,
+    timetables: bestTimetables.map((courses, index) => ({
+      courses,
+      hasConflicts: true,
+      conflictKeys:
+        index === 0
+          ? representative.conflictKeys
+          : buildConflictData(findConflicts(courses)).conflictKeys,
     })),
     conflictInfo: {
       involvedCourses: representative.involvedCourses,

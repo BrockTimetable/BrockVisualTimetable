@@ -1,5 +1,4 @@
 import eventBus from "@/lib/eventBus";
-import { trackTruncationWarning } from "@/lib/metrics";
 
 export const emitNoValidTimetablesFound = () => {
   eventBus.emit("snackbar", {
@@ -37,27 +36,15 @@ export const clearOverriddenFlag = () => {
 
 export const sortTimetableIndexReset = (sortOption, previousSortOption) => {
   if (sortOption !== previousSortOption) {
-    eventBus.on("setTimetableIndex", (setCurrentTimetableIndex) => {
+    const resetIndex = (setCurrentTimetableIndex) => {
       if (setCurrentTimetableIndex) {
         setCurrentTimetableIndex(0);
       }
-    });
+    };
+    eventBus.on("setTimetableIndex", resetIndex);
     eventBus.emit("requestSetTimetableIndex");
+    eventBus.off("setTimetableIndex", resetIndex);
     return sortOption;
   }
   return previousSortOption;
-};
-
-export const emitTruncationWarning = () => {
-  eventBus.emit("truncation", true);
-  eventBus.emit("snackbar", {
-    message:
-      "The generated schedule results are truncated! Click the yellow '!' icon for more information!",
-    variant: "warning",
-  });
-  trackTruncationWarning();
-};
-
-export const clearTruncationFlag = () => {
-  eventBus.emit("truncation", false);
 };
