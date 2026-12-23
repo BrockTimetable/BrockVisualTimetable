@@ -19,6 +19,10 @@ import {
   vi,
 } from "vitest";
 import CalendarComponent from "../CalendarComponent";
+import {
+  clearAllCourseData,
+  storeCourseData,
+} from "@/lib/generator/courseData";
 import { CourseDetailsContext } from "@/lib/contexts/generator/CourseDetailsContext";
 import {
   CourseColorsContext,
@@ -309,6 +313,7 @@ describe("CalendarComponent user interactions", () => {
 
   afterEach(() => {
     cleanup();
+    clearAllCourseData();
   });
 
   it("keeps the calendar mounted when the first generated results arrive", async () => {
@@ -324,6 +329,50 @@ describe("CalendarComponent user interactions", () => {
       await screen.findByRole("button", { name: "COSC1P02 LEC 1" }),
     ).toBeTruthy();
     expect(screen.getByLabelText("Calendar events")).toBe(pendingCalendar);
+  });
+
+  it("keeps time-block editing available when selected courses yield zero schedules", async () => {
+    storeCourseData({
+      courseCode: "COSC1P02",
+      sections: timetable.courses[0].mainComponents,
+      labs: [],
+      tutorials: [],
+      seminars: [],
+    });
+    const { rerenderCalendar } = renderCalendar({ timetables: [] });
+
+    expect(screen.getByText("No schedules yet")).toBeTruthy();
+    expect(screen.queryByText("Your week is clear")).toBeNull();
+    expect(screen.getByRole("button", { name: "Next schedule" }).disabled).toBe(
+      true,
+    );
+    expect(
+      screen.getByRole("button", { name: "View no timetables generated info" }),
+    ).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Block Friday afternoon" }),
+    );
+    expect(getTimeBlockEvents()).toEqual([
+      expect.objectContaining({
+        daysOfWeek: "F",
+        startTime: "14:00",
+        endTime: "16:00",
+      }),
+    ]);
+
+    clearAllCourseData();
+    rerenderCalendar({ timetables: [] });
+    expect(screen.getByLabelText("Calendar events")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "View no timetables generated info",
+      }),
+    ).toBeNull();
+
+    removeTimeBlockEvent(getTimeBlockEvents()[0].id);
+    rerenderCalendar({ timetables: [] });
+    expect(screen.getByText("Your week is clear")).toBeTruthy();
   });
 
   it("navigates to the course week after reopening the same duration", async () => {

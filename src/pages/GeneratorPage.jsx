@@ -445,7 +445,7 @@ function GeneratorPageContent() {
       const sort = sortMap[state.sort] ?? "default";
       setSortOption(sort);
       const [result, selection] = await Promise.all([
-        requestTimetables(sort),
+        requestTimetables(sort, undefined, { notifyNoResults: false }),
         state.v < 4
           ? requestLegacySelection(
               sort,
@@ -465,10 +465,7 @@ function GeneratorPageContent() {
       if (!result || signal.aborted) return;
 
       // Step 7: Verify generation produced a real timetable.
-      if (
-        !result.length ||
-        (result.length === 1 && !result.at(0).courses?.length)
-      ) {
+      if (!result.length) {
         resetToBlankSlate();
         showError();
         return;

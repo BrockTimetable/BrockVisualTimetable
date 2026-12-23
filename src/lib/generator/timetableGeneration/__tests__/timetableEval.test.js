@@ -271,11 +271,11 @@ describe("timetable correctness evaluation", () => {
     },
   );
 
-  it("returns the empty calendar for a course with no eligible sections", () => {
+  it("returns zero schedules when a selected course has no sections", () => {
     const result = runScenario({
       courses: [course("FIRST", [section("1001")]), course("UNAVAILABLE", [])],
     });
-    expect(result.timetables).toEqual([{ courses: [] }]);
+    expect(result.timetables).toEqual([]);
     expect(result.metrics.totalCombinationsProcessed).toBe(0);
     expect(result.signals.conflict).toBeNull();
   });

@@ -101,7 +101,8 @@ export default function CalendarComponent({
 
   const { results: visibleTimetables, pending: viewPending } =
     useVisibleTimetables(timetables, viewRange);
-  const noCourses = !visibleTimetables.at(0)?.courses.length;
+  const noSchedules = visibleTimetables.length === 0;
+  const hasSelectedCourses = Object.keys(getCourseData()).length > 0;
   const expectedViewStart =
     getDurationViewRange(selectedDuration)?.start.getTime();
   const displayedTimetable =
@@ -110,14 +111,11 @@ export default function CalendarComponent({
       ? null
       : (visibleTimetables.at(currentTimetableIndex) ?? null);
   const noTimetablesGenerated =
-    !generationPending &&
-    !viewPending &&
-    noCourses &&
-    Object.keys(getCourseData()).length > 0;
+    !generationPending && !viewPending && noSchedules && hasSelectedCourses;
   const showBlankState =
-    noCourses &&
+    noSchedules &&
     !generationPending &&
-    !noTimetablesGenerated &&
+    !hasSelectedCourses &&
     getTimeBlockEvents().length === 0;
   const calendarEvents = useMemo(() => {
     if (selectionPreviewEvents.length === 0) {
@@ -193,7 +191,7 @@ export default function CalendarComponent({
       ? `${activeStart.getFullYear()}-${activeStart.getMonth()}-${activeStart.getDate()}`
       : "";
     durationNavigationPendingRef.current = activeKey !== targetKey;
-  }, [selectedDuration, showBlankState, noCourses, visibleTimetables.length]);
+  }, [selectedDuration, showBlankState, visibleTimetables.length]);
 
   useEffect(() => {
     if (
