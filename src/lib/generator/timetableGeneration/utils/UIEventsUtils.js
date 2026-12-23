@@ -25,7 +25,7 @@ export const emitTimetableOverridden = () => {
   emitTimetableOverriddenCooldown = now;
   eventBus.emit("snackbar", {
     message:
-      "All available options for one or more course components were blocked. One or more user-defined time blocks has been overridden to find a valid timetable.",
+      "The generated timetable overlaps one or more of your blocked times.",
     variant: "warning",
   });
 };

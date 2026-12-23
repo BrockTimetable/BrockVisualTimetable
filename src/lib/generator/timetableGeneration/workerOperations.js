@@ -1,4 +1,3 @@
-import eventBus from "@/lib/eventBus";
 import {
   getCourseSignature,
   getViewRangeSeconds,
@@ -68,38 +67,26 @@ function rankPackedTimetables(data, scorer) {
 }
 
 export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
-  let overridden = false;
-  const onOverride = () => {
-    overridden = true;
-  };
-  eventBus.on("overridden", onOverride);
-  let groups;
-  try {
-    groups = courses.map((course) =>
-      generateSingleCourseCombinations(course, timeSlots, {
-        pinnedComponents: pins,
-        emitOverride: !preview,
-        markPinned: !preview,
-      }),
-    );
-  } finally {
-    eventBus.off("overridden", onOverride);
-  }
+  const groups = courses.map((course) =>
+    generateSingleCourseCombinations(course, {
+      pinnedComponents: pins,
+      markPinned: !preview,
+    }),
+  );
   const missing = groups.some((group) => group.length === 0);
   const packed = createPackedTimetables(missing ? [] : groups);
   let processed = 0;
   let validCount = 0;
+  let overridden = false;
   if (missing) {
     if (!preview) packed.add([]);
   } else {
-    processed = visitTimetables(groups, {
-      onValid: (_, indices) => {
-        validCount++;
-        packed.add(indices);
-      },
+    ({ processed, validCount, overridden } = visitTimetables(groups, {
+      timeSlots,
+      onValid: (_, indices) => packed.add(indices),
       onFallback: preview ? null : (_, indices) => packed.add(indices),
-      resetFallback: () => packed.clear(),
-    });
+      resetResults: () => packed.clear(),
+    }));
   }
   const data = packed.finish();
   data.hasConflicts = !missing && validCount === 0 && data.length > 0;
@@ -117,7 +104,7 @@ export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
   if (scorer) data.order = rankPackedTimetables(data, scorer);
   return {
     data,
-    overridden,
+    overridden: !preview && overridden,
     conflictInfo,
     validCount,
     processed,

@@ -59,6 +59,75 @@ describe.each([
 ])("%s", (_, run) => {
   const itis = publishedCourse("ITIS1P97");
 
+  it("relaxes a Wednesday block to avoid the published Tuesday lecture clash", () => {
+    const scenario = {
+      courses: [publishedCourse("MATH1P66"), publishedCourse("NUSC1P01")],
+      pins: ["MATH1P66 DURATION 2", "NUSC1P01 DURATION 2"],
+    };
+    const unblocked = run(scenario);
+    const blocked = run({ ...scenario, blocked: { W: [8] } });
+
+    expect(rows(blocked)).toEqual(rows(unblocked));
+    expect(rows(blocked)).toEqual([
+      [
+        [["4706101", "LEC", "1730-1900"], null, null, null],
+        [["4984101", "LEC", "1200-1500"], null, null, null],
+      ],
+    ]);
+    expect(
+      blocked.signals?.conflict ?? blocked.conflictInfo ?? null,
+    ).toBeNull();
+    expect(blocked.signals?.overridden ?? blocked.overridden).toBe(true);
+    expect(unblocked.signals?.overridden ?? unblocked.overridden).toBe(false);
+
+    const preview = run({
+      preview: scenario,
+      blocked: { W: [8] },
+    });
+    expect(rows(preview)).toEqual(rows(blocked));
+    expect(preview.signals?.overridden ?? preview.overridden).toBe(false);
+  });
+
+  it("reports no override when a pin prevents any timetable from being returned", () => {
+    const result = run({
+      courses: [
+        course("FIRST", [section("1001")]),
+        course("SECOND", [section("2001", { days: "T" })]),
+      ],
+      pins: ["SECOND DURATION 3"],
+      blocked: { M: [0] },
+    });
+
+    expect(result.timetables).toEqual([{ courses: [] }]);
+    expect(result.signals?.overridden ?? result.overridden).toBe(false);
+  });
+
+  it("chooses a costlier blocked linked lab when the cheapest one clashes", () => {
+    const scenario = {
+      courses: [
+        course("FIRST", [section("1001", { time: "930-1000" })]),
+        course("SECOND", [section("2001", { days: "T" })], {
+          labs: [
+            section("2101", { time: "900-1000", type: "LAB" }),
+            section("2201", { days: "W", time: "800-900", type: "LAB" }),
+          ],
+        }),
+      ],
+      pins: ["SECOND MAIN 2001"],
+      blocked: { M: [2], W: [0, 1] },
+    };
+    const result = run(scenario);
+
+    expect(rows(result)).toEqual([
+      [
+        [["1001", "LEC", "930-1000"], null, null, null],
+        [["2001", "LEC", "800-830"], "2201", null, null],
+      ],
+    ]);
+    expect(result.signals?.conflict ?? result.conflictInfo ?? null).toBeNull();
+    expect(result.signals?.overridden ?? result.overridden).toBe(true);
+  });
+
   it("keeps lab links when a lecture is pinned", () => {
     const result = run({
       courses: [itis],

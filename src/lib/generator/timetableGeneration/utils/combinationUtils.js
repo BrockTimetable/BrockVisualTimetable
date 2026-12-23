@@ -3,7 +3,6 @@ import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
 import { getBaseComponentId } from "./componentIDUtils";
 import { filterPinned } from "./filterUtils";
 import { blockedMeetingMinutes, parseMeetingDays } from "./timeUtils";
-import { emitTimetableOverridden } from "./UIEventsUtils";
 
 function groupMainSections(sections) {
   const groups = Object.create(null);
@@ -39,13 +38,13 @@ function blockedFraction(components, timeSlots) {
   return total === 0 ? 0 : blocked / total;
 }
 
-function preferredOptions(options) {
-  const available = options.filter(({ cost }) => cost === 0);
-  if (available.length) return { cost: 0, options: available };
-  const best = options.reduce((first, next) =>
-    next.cost < first.cost ? next : first,
-  );
-  return { cost: best.cost, options: [best] };
+export function combinationBlockCost(combination, timeSlots) {
+  const { mainComponents, secondaryComponents } = combination;
+  let cost = blockedFraction(mainComponents, timeSlots);
+  for (const component of Object.values(secondaryComponents)) {
+    if (component) cost += blockedFraction([component], timeSlots);
+  }
+  return cost;
 }
 
 function linkCode(component) {
@@ -68,12 +67,7 @@ function matchesSecondary(main, secondary, soleMain) {
 
 export const generateSingleCourseCombinations = (
   course,
-  timeSlots,
-  {
-    pinnedComponents = getPinnedComponents(),
-    emitOverride = true,
-    markPinned = true,
-  } = {},
+  { pinnedComponents = getPinnedComponents(), markPinned = true } = {},
 ) => {
   const { courseCode, courseName } = course;
   const pins = pinnedComponents
@@ -89,7 +83,7 @@ export const generateSingleCourseCombinations = (
 
   const mainGroups = groupMainSections(course.sections.filter(inDuration));
   const allowedMain = filterPins(mainGroups.flat(), "MAIN");
-  // Pins and time blocks can narrow the choices without changing which
+  // Pins can narrow the choices without changing which
   // secondary sections the catalog links to a lecture.
   const mainCounts = new Map();
   for (const [main] of mainGroups) {
@@ -102,55 +96,38 @@ export const generateSingleCourseCombinations = (
     ["TUT", course.tutorials],
     ["SEM", course.seminars],
   ].map(([type, sections]) => {
-    const options = sections.filter(inDuration);
-    const allowed = filterPins(options, type);
+    const components = sections.filter(inDuration);
     return {
       requiredByPin: pins.some(([, pinType]) => pinType === type),
-      options: options.map((component) => ({
-        component,
-        allowed: allowed.has(component),
-        cost: blockedFraction([component], timeSlots),
-      })),
+      components,
+      allowed: filterPins(components, type),
     };
   });
 
-  const families = [];
+  const combinations = [];
   for (const mainComponents of mainGroups) {
     const [main] = mainComponents;
     if (!allowedMain.has(main)) continue;
     const { duration } = main.schedule;
     const soleMain =
       mainCounts.get(duration) === 1 && getBaseComponentId(main.id) !== "0";
-    let cost = blockedFraction(mainComponents, timeSlots);
     const choices = [];
     for (const group of secondaryGroups) {
-      const linked = group.options.filter(({ component }) =>
+      const linked = group.components.filter((component) =>
         matchesSecondary(main, component, soleMain),
       );
       if (!linked.length && !group.requiredByPin) {
         choices.push([null]);
         continue;
       }
-      const allowed = linked.filter((option) => option.allowed);
+      const allowed = linked.filter((component) =>
+        group.allowed.has(component),
+      );
       if (!allowed.length) break;
-      const preferred = preferredOptions(allowed);
-      cost += preferred.cost;
-      choices.push(preferred.options.map(({ component }) => component));
+      choices.push(allowed);
     }
-    if (choices.length === secondaryGroups.length) {
-      families.push({ mainComponents, choices, cost });
-    }
-  }
-
-  if (!families.length) return [];
-  // Override blocks only when every complete, pinned choice uses blocked time.
-  const selected = preferredOptions(families);
-  if (selected.cost > 0 && emitOverride) emitTimetableOverridden();
-  const combinations = [];
-  for (const {
-    mainComponents,
-    choices: [labs, tutorials, seminars],
-  } of selected.options) {
+    if (choices.length !== secondaryGroups.length) continue;
+    const [labs, tutorials, seminars] = choices;
     for (const seminar of seminars) {
       for (const tutorial of tutorials) {
         for (const lab of labs) {

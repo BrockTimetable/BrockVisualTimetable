@@ -2,6 +2,7 @@ import { generateSingleCourseCombinations } from "./utils/combinationUtils";
 import {
   emitNoValidTimetablesFound,
   emitTimetableConflict,
+  emitTimetableOverridden,
   clearConflictFlag,
   clearOverriddenFlag,
   sortTimetableIndexReset,
@@ -42,7 +43,7 @@ export const generateTimetables = (sortOption) => {
 
   try {
     const allCourseCombinations = courses.map((course) =>
-      generateSingleCourseCombinations(course, timeSlots),
+      generateSingleCourseCombinations(course),
     );
 
     if (
@@ -53,13 +54,14 @@ export const generateTimetables = (sortOption) => {
       return;
     }
 
-    const { timetables, fallback, processed } = searchTimetables(
+    const { timetables, fallback, processed, overridden } = searchTimetables(
       allCourseCombinations,
-      { includeFallback: true },
+      { includeFallback: true, timeSlots },
     );
     performanceMetrics.totalCombinationsProcessed = processed;
     performanceMetrics.validTimetablesFound = timetables.length;
     validTimetables = sortTimetables(timetables, sortOption);
+    if (overridden) emitTimetableOverridden();
 
     if (fallback) {
       validTimetables = fallback.timetables;
@@ -81,18 +83,18 @@ export const previewTimetables = (additionalCourses, additionalPins = []) => {
   const courses = [...Object.values(getCourseData()), ...additionalCourses];
   const options = {
     pinnedComponents: [...getPinnedComponents(), ...additionalPins],
-    emitOverride: false,
     markPinned: false,
   };
   const combinations = courses.map((course) =>
-    generateSingleCourseCombinations(course, getTimeSlots(), options),
+    generateSingleCourseCombinations(course, options),
   );
   if (
     combinations.some((courseCombinations) => courseCombinations.length === 0)
   )
     return [];
 
-  return searchTimetables(combinations).timetables;
+  return searchTimetables(combinations, { timeSlots: getTimeSlots() })
+    .timetables;
 };
 
 export const getGenerationPerformance = () => {

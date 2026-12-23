@@ -1,4 +1,5 @@
 import { buildConflictFallback } from "./conflictUtils";
+import { combinationBlockCost } from "./combinationUtils";
 import {
   componentsConflict,
   describeCourseMeetings,
@@ -28,14 +29,26 @@ function crossConflictCount(option, previous) {
   return count;
 }
 
+export function conflictFallbackOptions(options) {
+  const unblocked = options.filter(({ cost }) => cost === 0);
+  if (unblocked.length || !options.length) return unblocked;
+  return [
+    options.reduce((best, option) => (option.cost < best.cost ? option : best)),
+  ];
+}
+
 export function visitTimetables(
   courseCombinations,
-  { onValid, onFallback, resetFallback },
+  { timeSlots = {}, onValid, onFallback, resetResults },
 ) {
+  const hasBlocks = Object.values(timeSlots).some((slots) =>
+    slots.includes(true),
+  );
   const groups = courseCombinations.map((options) =>
     options.map((course, index) => ({
       course,
       index,
+      cost: hasBlocks ? combinationBlockCost(course, timeSlots) : 0,
       meetings: describeCourseMeetings(course),
       conflicts: new Map(),
     })),
@@ -48,6 +61,7 @@ export function visitTimetables(
   const indices = new Array(groups.length);
   let validCount = 0;
   let processed = 0;
+  let bestCost = 0;
 
   function crossesEarlierCourse(option, depth) {
     for (let index = 0; index < depth; index++) {
@@ -56,26 +70,32 @@ export function visitTimetables(
     return false;
   }
 
-  function findValid(depth) {
+  function findValid(candidates, depth, cost) {
     if (depth === groups.length) {
       processed++;
+      if (cost < bestCost) {
+        bestCost = cost;
+        validCount = 0;
+        resetResults();
+      }
       validCount++;
       onValid(courses, indices);
       return;
     }
 
-    for (const option of validGroups[depth]) {
-      if (crossesEarlierCourse(option, depth)) continue;
+    for (const option of candidates[depth]) {
+      const total = cost + option.cost;
+      if (total > bestCost || crossesEarlierCourse(option, depth)) continue;
       picked[depth] = option;
       courses[depth] = option.course;
       indices[depth] = option.index;
-      findValid(depth + 1);
+      findValid(candidates, depth + 1, total);
     }
   }
 
   let minimumConflicts = Infinity;
 
-  function findFallback(depth, conflicts) {
+  function findFallback(candidates, depth, conflicts) {
     if (depth === groups.length) {
       processed++;
       // The fallback highlights cross-course clashes. Internal clashes alone
@@ -83,13 +103,13 @@ export function visitTimetables(
       if (conflicts === 0) return;
       if (conflicts < minimumConflicts) {
         minimumConflicts = conflicts;
-        resetFallback();
+        resetResults();
       }
       onFallback(courses, indices);
       return;
     }
 
-    for (const option of groups[depth]) {
+    for (const option of candidates[depth]) {
       let total = conflicts;
       for (let index = 0; index < depth; index++) {
         const previous = picked[index];
@@ -102,27 +122,57 @@ export function visitTimetables(
       picked[depth] = option;
       courses[depth] = option.course;
       indices[depth] = option.index;
-      findFallback(depth + 1, total);
+      findFallback(candidates, depth + 1, total);
     }
   }
 
-  findValid(0);
-  if (onFallback && validCount === 0) findFallback(0, 0);
-  return processed;
+  const strictGroups = hasBlocks
+    ? validGroups.map((options) => options.filter(({ cost }) => cost === 0))
+    : validGroups;
+  if (strictGroups.every((options) => options.length)) {
+    findValid(strictGroups, 0, 0);
+  }
+  if (
+    validCount === 0 &&
+    validGroups.some(
+      (options, index) => options.length > strictGroups[index].length,
+    ) &&
+    validGroups.every((options) => options.length)
+  ) {
+    bestCost = Infinity;
+    findValid(validGroups, 0, 0);
+  }
+  if (validCount > 0)
+    return { processed, validCount, overridden: bestCost > 0 };
+
+  let overridden = false;
+  if (onFallback) {
+    // For the conflict dialog, keep the normal per-course block preference.
+    const fallbackGroups = hasBlocks
+      ? groups.map(conflictFallbackOptions)
+      : groups;
+    findFallback(fallbackGroups, 0, 0);
+    overridden =
+      minimumConflicts < Infinity &&
+      fallbackGroups.some(([option]) => option.cost > 0);
+  }
+  return { processed, validCount, overridden };
 }
 
 export function searchTimetables(
   courseCombinations,
-  { includeFallback = false } = {},
+  { includeFallback = false, timeSlots } = {},
 ) {
   const timetables = [];
   const best = [];
-  const processed = visitTimetables(courseCombinations, {
+  const { processed, overridden } = visitTimetables(courseCombinations, {
+    timeSlots,
     onValid: (courses) => timetables.push({ courses: courses.slice() }),
     onFallback: includeFallback
       ? (courses) => best.push(courses.slice())
       : null,
-    resetFallback: () => {
+    resetResults: () => {
+      timetables.length = 0;
       best.length = 0;
     },
   });
@@ -139,5 +189,5 @@ export function searchTimetables(
       ),
     );
   }
-  return { timetables, fallback, processed };
+  return { timetables, fallback, processed, overridden };
 }
