@@ -1,5 +1,10 @@
+import {
+  TIME_SLOT_COUNT,
+  TIME_SLOT_MINUTES,
+  TIME_SLOT_START_MINUTES,
+} from "@/lib/generator/timeSlots";
+
 const MINUTES_PER_DAY = 24 * 60;
-const SLOT_MINUTES = 30;
 const DAY_CODES = ["U", "M", "T", "W", "R", "F", "S"];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
@@ -24,13 +29,13 @@ export const getNormalizedSelectionWindow = (start, end) => {
 
   if (isReverseVerticalDrag) {
     selectionEndMinutes = clamp(
-      selectionEndMinutes + SLOT_MINUTES,
+      selectionEndMinutes + TIME_SLOT_MINUTES,
       0,
       MINUTES_PER_DAY,
     );
     if (spansMultipleDays) {
       selectionStartMinutes = clamp(
-        selectionStartMinutes - SLOT_MINUTES,
+        selectionStartMinutes - TIME_SLOT_MINUTES,
         0,
         MINUTES_PER_DAY,
       );
@@ -65,14 +70,28 @@ export const getDateRangeInclusive = (start, end) => {
 export const getSelectionDayCodes = (start, end) =>
   getDateRangeInclusive(start, end).map((date) => DAY_CODES[date.getDay()]);
 
-export const toSlotRange = (
-  selectionStartMinutes,
-  selectionEndMinutes,
-  dayStartMinutes = 8 * 60,
-) => ({
-  slotStart: (selectionStartMinutes - dayStartMinutes) / SLOT_MINUTES,
-  slotEnd: (selectionEndMinutes - dayStartMinutes) / SLOT_MINUTES,
-});
+export const getBlockableSelectionSlots = (start, end) => {
+  const selection = getNormalizedSelectionWindow(start, end);
+  if (!selection) return null;
+
+  // The display can expand, but the generator's block indices are fixed.
+  const slotStart =
+    (selection.selectionStartMinutes - TIME_SLOT_START_MINUTES) /
+    TIME_SLOT_MINUTES;
+  const slotEnd =
+    (selection.selectionEndMinutes - TIME_SLOT_START_MINUTES) /
+    TIME_SLOT_MINUTES;
+  if (
+    !Number.isInteger(slotStart) ||
+    !Number.isInteger(slotEnd) ||
+    slotStart < 0 ||
+    slotEnd > TIME_SLOT_COUNT ||
+    slotStart >= slotEnd
+  ) {
+    return null;
+  }
+  return { slotStart, slotEnd };
+};
 
 export const buildSelectionPreviewEvents = (start, end) => {
   const window = getNormalizedSelectionWindow(start, end);

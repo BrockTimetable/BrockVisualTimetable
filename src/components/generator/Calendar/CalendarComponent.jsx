@@ -53,7 +53,10 @@ import {
   getCalendarViewNotificationMessage,
 } from "./utils/calendarViewUtils.js";
 import { useVisibleTimetables } from "./hooks/useVisibleTimetables";
-import { buildSelectionPreviewEvents } from "./utils/selectionUtils.js";
+import {
+  buildSelectionPreviewEvents,
+  getBlockableSelectionSlots,
+} from "./utils/selectionUtils.js";
 import { getFullCalendarConfig } from "./utils/calendarConfigUtils.js";
 import MultiLineSnackbar from "@/components/sitewide/MultiLineSnackbar";
 import { useIsMobile } from "@/lib/utils/screenSizeUtils";
@@ -669,9 +672,9 @@ export default function CalendarComponent({
       const start = selectionInfo?.start;
       const end = selectionInfo?.end;
 
-      if (!start || !end) {
+      if (!getBlockableSelectionSlots(start, end)) {
         clearSelectionPreview();
-        return true;
+        return false;
       }
 
       const previewEvents = buildSelectionPreviewEvents(start, end);
@@ -772,6 +775,7 @@ export default function CalendarComponent({
                 calendarRef,
                 showWeekends,
                 events: calendarEvents,
+                viewRange,
                 handleDatesSet,
                 handleEventClick,
                 handleSelect,

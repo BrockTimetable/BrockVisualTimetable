@@ -36,10 +36,12 @@ import {
   getTimeBlockEvents,
   removeTimeBlockEvent,
 } from "@/lib/generator/createCalendarEvents";
+import { getTimeSlots, reinitializeTimeSlots } from "@/lib/generator/timeSlots";
 
 const mocks = vi.hoisted(() => ({
   enqueueSnackbar: vi.fn(),
   gotoDate: vi.fn(),
+  selection: null,
 }));
 
 let isMobileViewport = false;
@@ -59,12 +61,23 @@ vi.mock("@fullcalendar/react", async () => {
   const React = await import("react");
 
   const MockFullCalendar = React.forwardRef(function MockFullCalendar(
-    { events = [], eventClick, datesSet, select, initialView, weekends },
+    {
+      events = [],
+      eventClick,
+      datesSet,
+      select,
+      selectAllow,
+      initialView,
+      weekends,
+      slotMinTime,
+      slotMaxTime,
+    },
     ref,
   ) {
     const [viewType, setViewType] = React.useState(
       initialView || "timeGridWeek",
     );
+    const [weekOffset, setWeekOffset] = React.useState(0);
     const changeView = React.useCallback((nextView) => {
       setViewType(nextView);
     }, []);
@@ -83,28 +96,37 @@ vi.mock("@fullcalendar/react", async () => {
 
     React.useEffect(() => {
       datesSet?.({
-        start: new Date("2024-09-01T00:00:00"),
-        end: new Date("2024-12-31T23:59:59"),
+        start: new Date(2024, 8, 2 + weekOffset),
+        end: new Date(2024, 8, 9 + weekOffset),
       });
-    }, [datesSet]);
+    }, [datesSet, weekOffset]);
 
     return (
       <div
         aria-label="Calendar events"
         data-view-type={viewType}
         data-weekends={weekends}
+        data-slot-min-time={slotMinTime}
+        data-slot-max-time={slotMaxTime}
       >
         <button
           type="button"
-          onClick={() =>
-            select?.({
-              startStr: "2024-09-06T14:00:00",
-              endStr: "2024-09-06T16:00:00",
+          onClick={() => {
+            const [startStr, endStr] = mocks.selection;
+            const selection = {
+              startStr,
+              endStr,
+              start: new Date(startStr),
+              end: new Date(endStr),
               jsEvent: { clientX: 120, clientY: 160 },
-            })
-          }
+            };
+            if (selectAllow?.(selection)) select?.(selection);
+          }}
         >
           Block Friday afternoon
+        </button>
+        <button type="button" onClick={() => setWeekOffset(weekOffset + 7)}>
+          Show following week
         </button>
         {events.map((event) => (
           <button
@@ -132,6 +154,9 @@ vi.mock("@fullcalendar/react", async () => {
     eventClick: PropTypes.func,
     datesSet: PropTypes.func,
     select: PropTypes.func,
+    selectAllow: PropTypes.func,
+    slotMinTime: PropTypes.string,
+    slotMaxTime: PropTypes.string,
   };
 
   return {
@@ -205,6 +230,27 @@ const alternateTimetable = {
           },
         },
       },
+    },
+  ],
+};
+
+const nursingTimetable = {
+  courses: [
+    {
+      courseCode: "NURS4L01",
+      mainComponents: [
+        {
+          id: "nursing-clinical",
+          type: "CLI",
+          sectionNumber: "1",
+          schedule: {
+            days: "M",
+            time: "0630-1830",
+            startDate: Date.parse("2024-09-02T04:00:00Z") / 1000,
+            endDate: Date.parse("2024-09-02T04:00:00Z") / 1000,
+          },
+        },
+      ],
     },
   ],
 };
@@ -306,8 +352,10 @@ describe("CalendarComponent user interactions", () => {
 
   beforeEach(() => {
     isMobileViewport = false;
+    mocks.selection = ["2024-09-06T14:00:00", "2024-09-06T16:00:00"];
     clearAllPins();
     getTimeBlockEvents().forEach((block) => removeTimeBlockEvent(block.id));
+    reinitializeTimeSlots();
     vi.clearAllMocks();
   });
 
@@ -322,6 +370,8 @@ describe("CalendarComponent user interactions", () => {
       generationPending: true,
     });
     const pendingCalendar = screen.getByLabelText("Calendar events");
+    expect(pendingCalendar.dataset.slotMinTime).toBe("08:00:00");
+    expect(pendingCalendar.dataset.slotMaxTime).toBe("23:00:00");
 
     rerenderCalendar({ timetables: [timetable] });
 
@@ -428,6 +478,64 @@ describe("CalendarComponent user interactions", () => {
     const previousButton = navButtons[1];
     await userEvent.click(previousButton);
     await waitFor(() => expect(screen.getByText("1 of 2")).toBeTruthy());
+  });
+
+  it("expands for the selected timetable's clinical week and contracts on navigation", async () => {
+    renderCalendar({ timetables: [nursingTimetable, timetable] });
+    const calendar = screen.getByLabelText("Calendar events");
+    await waitFor(() => expect(calendar.dataset.slotMinTime).toBe("06:30:00"));
+    expect(calendar.dataset.slotMaxTime).toBe("23:00:00");
+    expect(screen.getByRole("button", { name: "NURS4L01 CLI 1" })).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Next schedule" }),
+    );
+    await waitFor(() => expect(calendar.dataset.slotMinTime).toBe("08:00:00"));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Previous schedule" }),
+    );
+    await waitFor(() => expect(calendar.dataset.slotMinTime).toBe("06:30:00"));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show following week" }),
+    );
+    await waitFor(() => expect(calendar.dataset.slotMinTime).toBe("08:00:00"));
+  });
+
+  it("keeps desktop block selections on the original slot indices when hours expand", async () => {
+    const { onTimeBlockChange } = renderCalendar({
+      timetables: [nursingTimetable],
+    });
+    const calendar = screen.getByLabelText("Calendar events");
+    await waitFor(() => expect(calendar.dataset.slotMinTime).toBe("06:30:00"));
+    const selectTime = screen.getByRole("button", {
+      name: "Block Friday afternoon",
+    });
+
+    for (const [start, end] of [
+      ["06:30", "07:00"],
+      ["07:30", "08:30"],
+      ["21:30", "22:30"],
+      ["22:00", "23:00"],
+    ]) {
+      mocks.selection = [`2024-09-06T${start}:00`, `2024-09-06T${end}:00`];
+      await userEvent.click(selectTime);
+      expect(getTimeBlockEvents()).toEqual([]);
+      expect(onTimeBlockChange).not.toHaveBeenCalled();
+    }
+
+    mocks.selection = ["2024-09-06T08:00:00", "2024-09-06T08:30:00"];
+    await userEvent.click(selectTime);
+    expect(getTimeBlockEvents()).toEqual([
+      expect.objectContaining({
+        daysOfWeek: "F",
+        startTime: "8:00",
+        endTime: "8:30",
+      }),
+    ]);
+    expect(getTimeSlots().F.slice(0, 2)).toEqual([true, false]);
+    expect(onTimeBlockChange).toHaveBeenCalledTimes(1);
   });
 
   it("toggles between calendar and schedule views on mobile", async () => {
