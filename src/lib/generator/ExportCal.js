@@ -126,7 +126,12 @@ function findPreciseEventLocalTime(baseTimestamp, daysArray, time) {
   const baseDate = getTorontoCalendarDate(baseTimestamp);
   const baseDay = baseDate.getUTCDay();
   const firstDay = daysArray[0];
-  const targetDay = dayMap[firstDay];
+  const targetDay = daysArray.slice(1).reduce((nearestDay, day) => {
+    const candidateDay = dayMap[day];
+    const candidateDistance = (candidateDay - baseDay + 7) % 7;
+    const nearestDistance = (nearestDay - baseDay + 7) % 7;
+    return candidateDistance < nearestDistance ? candidateDay : nearestDay;
+  }, dayMap[firstDay]);
   const startHour = parseInt(time.padStart(4, "0").slice(0, 2), 10);
   const startMinute = parseInt(time.slice(-2), 10);
   const daysUntil = (targetDay - baseDay + 7) % 7;
