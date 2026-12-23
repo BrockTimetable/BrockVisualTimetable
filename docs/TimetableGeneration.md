@@ -46,7 +46,7 @@ npm run eval:timetable:lean -- --case solution-after-cap
 The command compiles the [Lean model and proofs](../verification/timetable/BrockTimetable.lean) and compares its ordered valid schedules and fallback ties against the JavaScript search on the benchmark workloads. Each choice is identified by its index in its course group, so the comparison also checks counts and ordering when two choices have the same meeting times.
 
 - `mem_solve_iff` proves that a timetable appears in the reference results exactly when it chooses one eligible option per course and has no internal or cross-course meeting clashes.
-- `mem_leastConflicting_iff` proves that the fallback contains every eligible timetable tied at the lowest positive cross-course clash count.
+- `mem_leastConflicting_iff` proves that the fallback contains every timetable of internally compatible options tied at the lowest positive cross-course clash count.
 - The [CLI](../verification/timetable/Main.lean) independently reads raw meeting days, times, and dates. It checks half-open clock intervals and inclusive date ranges, and includes a regression for Brock's `M WR` format.
 
 The comparison takes eligible section groups from the production preprocessor, after section linking, pins, duration filters, and time blocks. The proofs cover the Lean search and fallback on those groups. The regular JavaScript eval covers preprocessing, user-selected ranking, and calendar integration.
@@ -124,7 +124,7 @@ Generates options for each course.
 
 ### **searchUtils.js**
 
-**`searchTimetables(courseCombinations, options)`** adds course options in order. It skips internally conflicting choices and stops exploring a partial timetable as soon as two selected courses clash. If the complete search finds no conflict-free timetable, the fallback keeps every timetable tied for the fewest reported cross-course clashes. Cached pairwise checks are shared across branches.
+**`searchTimetables(courseCombinations, options)`** adds course options in order. Both passes exclude internally conflicting options. The first pass stops exploring a partial timetable as soon as two selected courses clash. If the complete search finds no conflict-free timetable, the fallback keeps every timetable tied for the fewest reported cross-course clashes. If a course has only internally conflicting options, the search returns no schedules. Cached pairwise checks are shared across branches.
 
 ---
 
