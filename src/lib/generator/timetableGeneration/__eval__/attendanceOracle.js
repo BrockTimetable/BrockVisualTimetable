@@ -1,3 +1,17 @@
+import { getTorontoCalendarDate } from "../../calendarDate.js";
+
+export function overlapWeekdays(start, end) {
+  const weekdays = new Set();
+  if (!(start <= end)) return weekdays;
+  const date = getTorontoCalendarDate(start);
+  const last = getTorontoCalendarDate(end);
+  while (date <= last && weekdays.size < 7) {
+    weekdays.add("UMTWRFS"[date.getUTCDay()]);
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return weekdays;
+}
+
 function meetingInterval({ days, time, startDate, endDate }) {
   if (!time) return null;
   const clock = /^\s*(\d{3,4})\s*-\s*(\d{3,4})\s*$/.exec(time);
@@ -20,9 +34,19 @@ function firstConflict(meetings) {
       const b = meetings[right].interval;
       if (
         Math.max(a.start, b.start) < Math.min(a.end, b.end) &&
-        Math.max(a.startDate, b.startDate) <= Math.min(a.endDate, b.endDate) &&
         [...a.days].some((day) => b.days.includes(day))
       ) {
+        const weekdays = overlapWeekdays(
+          Math.max(a.startDate, b.startDate),
+          Math.min(a.endDate, b.endDate),
+        );
+        if (
+          ![...weekdays].some(
+            (day) => a.days.includes(day) && b.days.includes(day),
+          )
+        ) {
+          continue;
+        }
         return [meetings[left], meetings[right]].map(
           ({ courseCode, meeting }) => ({
             courseCode,

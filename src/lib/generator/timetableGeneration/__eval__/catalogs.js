@@ -85,6 +85,26 @@ const lateSolution = [
 
 export const workloads = [
   {
+    id: "friday-only-intersection",
+    description: "Two Monday meetings whose dates intersect only on Friday",
+    courses: [
+      course("FIRST", [
+        section("1001", { startDate: "1788753600", endDate: "1789099200" }),
+      ]),
+      course("SECOND", [
+        section("2001", { startDate: "1789099200", endDate: "1789704000" }),
+      ]),
+    ],
+  },
+  {
+    id: "prefixed-timed-clash",
+    description: "SYN and HYF sections with an overlapping Monday meeting",
+    courses: [
+      course("FIRST", [section("1001", { type: "SYN", time: "SYN 800-830" })]),
+      course("SECOND", [section("2001", { type: "HYF", time: "HYF 815-845" })]),
+    ],
+  },
+  {
     id: "brock-four-courses",
     description: "Four Brock courses with lectures, labs, and seminars",
     courses: brockCourses,

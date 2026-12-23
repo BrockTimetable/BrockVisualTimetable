@@ -47,7 +47,7 @@ The command compiles the [Lean model and proofs](../verification/timetable/Brock
 
 - `mem_solve_iff` proves that a timetable appears in the reference results exactly when it chooses one eligible option per course and has no internal or cross-course meeting clashes.
 - `mem_leastConflicting_iff` proves that the fallback contains every timetable of internally compatible options tied at the lowest positive cross-course clash count.
-- The [CLI](../verification/timetable/Main.lean) independently reads raw meeting days, times, and dates. It checks half-open clock intervals and inclusive date ranges, and includes a regression for Brock's `M WR` format.
+- The [CLI](../verification/timetable/Main.lean) parses raw meeting days and clock times, including `M WR` weekdays and timed `SYN` and `HYF` prefixes. The comparison passes Toronto calendar day numbers from JavaScript. Lean checks whether a shared weekday occurs within the inclusive intersection and whether the half-open clock intervals overlap.
 
 The comparison takes eligible section groups from the production preprocessor, after section linking, pins, duration filters, and time blocks. The proofs cover the Lean search and fallback on those groups. The regular JavaScript eval covers preprocessing, user-selected ranking, and calendar integration.
 

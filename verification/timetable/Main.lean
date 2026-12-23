@@ -8,6 +8,8 @@ private structure RawMeeting where
   time : String
   startDate : String
   endDate : String
+  startDay : Option Nat
+  endDay : Option Nat
   deriving FromJson
 
 private structure RawOption where
@@ -36,7 +38,9 @@ private def parseClock (text : String) : Except String Nat := do
   throw s!"Invalid meeting time {text}"
 
 private def parseMeeting (row : RawMeeting) : Except String (Option Meeting) := do
-  let time := compact row.time
+  let time := String.mk (row.time.toList.dropWhile Char.isWhitespace)
+  let time := compact (if time.startsWith "SYN" || time.startsWith "HYF" then
+    time.drop 3 else time)
   -- The feed uses blank or alphabetic labels for sections without a timed meeting.
   if time.isEmpty || time.toList.any Char.isAlpha then return none
   let [startTime, endTime] := time.splitOn "-" | throw s!"Invalid meeting interval {row.time}"
@@ -44,20 +48,25 @@ private def parseMeeting (row : RawMeeting) : Except String (Option Meeting) := 
   let endMinute ← parseClock endTime
   let some startDate := row.startDate.toNat? | throw s!"Invalid start date {row.startDate}"
   let some endDate := row.endDate.toNat? | throw s!"Invalid end date {row.endDate}"
+  let some startDay := row.startDay | throw s!"Missing Toronto day for {row.startDate}"
+  let some endDay := row.endDay | throw s!"Missing Toronto day for {row.endDate}"
   let days := (compact row.days).toList
   unless days.all (fun day => "MTWRFSU".contains day) do
     throw s!"Invalid meeting days {row.days}"
   unless startMinute < endMinute && startDate ≤ endDate do
     throw s!"Invalid meeting interval {row.time} on {row.startDate}–{row.endDate}"
-  return some { days, startMinute, endMinute, startDate, endDate }
+  return some { days, startMinute, endMinute, startDate, endDate, startDay, endDay }
 
 #guard match parseMeeting {
-  days := "M WR", time := "1900 - 2000", startDate := "1799038800", endDate := "1806638400"
+  days := "M WR", time := " SYN 1900 - 2000", startDate := "1799038800", endDate := "1806638400"
+  startDay := some 20822, endDay := some 20910
 } with
-  | .ok (some meeting) => meeting.days == ['M', 'W', 'R']
+  | .ok (some meeting) => meeting.days == ['M', 'W', 'R'] && meeting.startMinute == 1140
   | _ => false
 
-#guard match parseMeeting { days := "", time := "ASY", startDate := "", endDate := "" } with
+#guard match parseMeeting {
+  days := "", time := "ASY", startDate := "", endDate := "", startDay := none, endDay := none
+} with
   | .ok none => true
   | _ => false
 

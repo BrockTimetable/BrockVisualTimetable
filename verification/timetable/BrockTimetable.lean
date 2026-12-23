@@ -8,6 +8,8 @@ structure Meeting where
   endMinute : Nat
   startDate : Nat
   endDate : Nat
+  startDay : Nat
+  endDay : Nat
   deriving DecidableEq, Repr
 
 structure CourseOption where
@@ -19,18 +21,31 @@ structure CourseOption where
 abbrev Catalog := List (List CourseOption)
 abbrev Timetable := List CourseOption
 
+-- Unix day zero was Thursday.
+private def weekday (day : Nat) : Char :=
+  "UMTWRFS".toList[(day + 4) % 7]?.getD ' '
+
+private def firstOverlapDay (a b : Meeting) (offset : Nat) : Nat :=
+  max a.startDay b.startDay + offset
+
 /-- Clock intervals are half-open. Date ranges include both endpoints. -/
 def Overlap (a b : Meeting) : Prop :=
   a.startMinute < b.endMinute ∧ b.startMinute < a.endMinute ∧
     a.startDate ≤ b.endDate ∧ b.startDate ≤ a.endDate ∧
-    ∃ day, day ∈ a.days ∧ day ∈ b.days
+    ∃ offset ∈ List.range 7,
+      firstOverlapDay a b offset ≤ min a.endDay b.endDay ∧
+      weekday (firstOverlapDay a b offset) ∈ a.days ∧
+      weekday (firstOverlapDay a b offset) ∈ b.days
 
 def overlaps (a b : Meeting) : Bool :=
   decide (a.startMinute < b.endMinute) &&
     decide (b.startMinute < a.endMinute) &&
     decide (a.startDate ≤ b.endDate) &&
     decide (b.startDate ≤ a.endDate) &&
-    a.days.any (fun day => b.days.contains day)
+    (List.range 7).any (fun offset =>
+      let day := firstOverlapDay a b offset
+      decide (day ≤ min a.endDay b.endDay) &&
+        a.days.contains (weekday day) && b.days.contains (weekday day))
 
 @[simp] theorem overlaps_iff (a b : Meeting) : overlaps a b = true ↔ Overlap a b := by
   simp [overlaps, Overlap, Bool.and_eq_true, List.any_eq_true, and_assoc]

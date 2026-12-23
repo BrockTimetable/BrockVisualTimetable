@@ -3,20 +3,25 @@ import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
 import { generateLegacyCourseCombinations } from "./utils/legacyCourseCombinations";
 import { sortTimetables } from "./utils/sortUtils";
 import {
-  componentsConflict,
   describeMeetingsWithDays,
   findTimetableConflicts,
 } from "./utils/validateUtils";
 import { legacyMeetingMinutes } from "./utils/timeUtils";
 
 // v2/v3 links refer to a position in the results from deployed revision
-// 726e94c. Keep its cutoff, weekday parsing and iteration order here so only
-// link resolution uses the old behavior.
+// 726e94c. Keep its cutoff, clash checks, weekday parsing and iteration order.
 const candidateLimit = 50000;
 const legacyDays = (days) =>
   days.includes(" ")
     ? days.split(" ").filter(Boolean)
     : days.replace(/\s/g, "").split("");
+
+const legacyComponentsConflict = (first, second) =>
+  first.startMinute < second.endMinute &&
+  second.startMinute < first.endMinute &&
+  first.startDate <= second.endDate &&
+  second.startDate <= first.endDate &&
+  first.days.some((day) => second.days.includes(day));
 
 function legacySecondaries(...groups) {
   if (groups.reduce((size, group) => size * group.length, 1) > candidateLimit) {
@@ -79,7 +84,7 @@ export function resolveLegacyLinkSelection({
     const components = picked.flatMap((option) => meetings.get(option));
     const clashes = components.some((component, i) => {
       for (let j = 0; j < i; j++) {
-        if (componentsConflict(components[j], component)) return true;
+        if (legacyComponentsConflict(components[j], component)) return true;
       }
       return false;
     });
@@ -88,7 +93,10 @@ export function resolveLegacyLinkSelection({
       return;
     }
     if (valid.length) return;
-    const count = findTimetableConflicts(components).length;
+    const count = findTimetableConflicts(
+      components,
+      legacyComponentsConflict,
+    ).length;
     if (count === 0 || count > fewest) return;
     if (count < fewest) {
       fewest = count;
