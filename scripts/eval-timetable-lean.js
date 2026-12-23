@@ -98,7 +98,8 @@ async function main() {
       { getPinnedComponents },
       { getTimeSlots },
       { combinationBlockCost, generateSingleCourseCombinations },
-      { conflictFallbackOptions, searchTimetables },
+      { conflictFallbackOptions, hasInternalConflict, searchTimetables },
+      { describeCourseMeetings },
     ] = await Promise.all([
       load(`${generation}__eval__/runScenario.js`),
       load(`${generator}courseData.js`),
@@ -106,6 +107,7 @@ async function main() {
       load(`${generator}timeSlots.js`),
       load(`${generation}utils/combinationUtils.js`),
       load(`${generation}utils/searchUtils.js`),
+      load(`${generation}utils/validateUtils.js`),
     ]);
 
     for (const id of values.case ?? []) {
@@ -160,11 +162,16 @@ async function main() {
       if (includeFallback && !valid.length) {
         const candidates = groups.map((group, column) =>
           conflictFallbackOptions(
-            group.map((course, index) => ({
-              course,
-              index,
-              cost: costs[column][index],
-            })),
+            group
+              .map((course, index) => ({
+                course,
+                index,
+                cost: costs[column][index],
+              }))
+              .filter(
+                ({ course }) =>
+                  !hasInternalConflict(describeCourseMeetings(course)),
+              ),
           ),
         );
         const result = runReference(

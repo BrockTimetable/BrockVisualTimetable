@@ -6,7 +6,7 @@ import {
   findTimetableConflicts,
 } from "./validateUtils";
 
-function hasInternalConflict(meetings) {
+export function hasInternalConflict(meetings) {
   return meetings.some((meeting, index) => {
     for (let earlier = 0; earlier < index; earlier++) {
       if (componentsConflict(meeting, meetings[earlier])) return true;
@@ -45,17 +45,19 @@ export function visitTimetables(
     slots.includes(true),
   );
   const groups = courseCombinations.map((options) =>
-    options.map((course, index) => ({
-      course,
-      index,
-      cost: hasBlocks ? combinationBlockCost(course, timeSlots) : 0,
-      meetings: describeCourseMeetings(course),
-      conflicts: new Map(),
-    })),
+    options
+      .map((course, index) => ({
+        course,
+        index,
+        cost: hasBlocks ? combinationBlockCost(course, timeSlots) : 0,
+        meetings: describeCourseMeetings(course),
+        conflicts: new Map(),
+      }))
+      .filter(({ meetings }) => !hasInternalConflict(meetings)),
   );
-  const validGroups = groups.map((options) =>
-    options.filter(({ meetings }) => !hasInternalConflict(meetings)),
-  );
+  if (groups.some((options) => options.length === 0)) {
+    return { processed: 0, validCount: 0, overridden: false };
+  }
   const picked = new Array(groups.length);
   const courses = new Array(groups.length);
   const indices = new Array(groups.length);
@@ -98,8 +100,7 @@ export function visitTimetables(
   function findFallback(candidates, depth, conflicts) {
     if (depth === groups.length) {
       processed++;
-      // The fallback highlights cross-course clashes. Internal clashes alone
-      // provide no conflicts for its dialog to report.
+      // The fallback dialog requires at least one reportable cross-course clash.
       if (conflicts === 0) return;
       if (conflicts < minimumConflicts) {
         minimumConflicts = conflicts;
@@ -127,20 +128,17 @@ export function visitTimetables(
   }
 
   const strictGroups = hasBlocks
-    ? validGroups.map((options) => options.filter(({ cost }) => cost === 0))
-    : validGroups;
+    ? groups.map((options) => options.filter(({ cost }) => cost === 0))
+    : groups;
   if (strictGroups.every((options) => options.length)) {
     findValid(strictGroups, 0, 0);
   }
   if (
     validCount === 0 &&
-    validGroups.some(
-      (options, index) => options.length > strictGroups[index].length,
-    ) &&
-    validGroups.every((options) => options.length)
+    groups.some((options, index) => options.length > strictGroups[index].length)
   ) {
     bestCost = Infinity;
-    findValid(validGroups, 0, 0);
+    findValid(groups, 0, 0);
   }
   if (validCount > 0)
     return { processed, validCount, overridden: bestCost > 0 };

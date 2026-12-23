@@ -2,6 +2,12 @@
 import { render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useScheduleWebMcp } from "../useScheduleWebMcp";
+import { getCourse } from "@/lib/generator/fetchData";
+import {
+  course,
+  section,
+} from "@/lib/generator/timetableGeneration/__eval__/catalogs";
+import { loadScenario } from "@/lib/generator/timetableGeneration/__eval__/runScenario";
 import { trackWebMcpAvailable, trackWebMcpToolCompleted } from "@/lib/metrics";
 
 vi.mock("@/lib/metrics", () => ({
@@ -9,6 +15,7 @@ vi.mock("@/lib/metrics", () => ({
   trackWebMcpToolCompleted: vi.fn(),
   trackWebMcpToolFailed: vi.fn(),
 }));
+vi.mock("@/lib/generator/fetchData", () => ({ getCourse: vi.fn() }));
 
 const setters = {
   setTimetables: vi.fn(),
@@ -35,11 +42,48 @@ function Harness() {
 }
 
 afterEach(() => {
+  loadScenario({});
   delete document.modelContext;
   vi.clearAllMocks();
 });
 
 describe("useScheduleWebMcp", () => {
+  it("reports time-block overrides when previewing a course addition", async () => {
+    const fixed = course("FIXD1P01", [section("1001")]);
+    const other = course("OTHR1P01", [
+      section("2001"),
+      section("2002", { time: "900-930" }),
+    ]);
+    getCourse.mockResolvedValue(other);
+    loadScenario({ courses: [fixed], blocked: { M: [2] } });
+    const registerTool = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, "modelContext", {
+      configurable: true,
+      value: { registerTool },
+    });
+
+    render(<Harness />);
+    const preview = registerTool.mock.calls
+      .map(([definition]) => definition)
+      .find(({ name }) => name === "previewCourseAddition");
+    const runPreview = async () =>
+      JSON.parse(await preview.execute({ courses: ["OTHR 1P01 D2"] }));
+
+    expect(await runPreview()).toMatchObject({
+      ok: true,
+      conflictFreeOptions: 1,
+      timeBlocksOverridden: true,
+    });
+    loadScenario({ courses: [fixed] });
+    expect(await runPreview()).toMatchObject({
+      ok: true,
+      conflictFreeOptions: 1,
+      timeBlocksOverridden: false,
+    });
+    expect(setters.setTimetables).not.toHaveBeenCalled();
+    expect(setters.onTimeBlockChange).not.toHaveBeenCalled();
+  });
+
   it("registers the complete schedule-management tool surface when WebMCP is available", async () => {
     const registerTool = vi.fn(() => Promise.resolve());
     Object.defineProperty(document, "modelContext", {

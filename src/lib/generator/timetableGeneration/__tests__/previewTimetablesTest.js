@@ -25,7 +25,7 @@ describe("previewTimetables", () => {
     generateTimetables("default");
     const currentResults = getValidTimetables();
 
-    expect(previewTimetables([biolData])).not.toHaveLength(0);
+    expect(previewTimetables([biolData]).timetables).not.toHaveLength(0);
     expect(getValidTimetables()).toBe(currentResults);
   });
 });

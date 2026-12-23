@@ -52,7 +52,8 @@ export function prepareScenario(scenario) {
     },
     read() {
       return {
-        timetables: preview ? previewResult : getValidTimetables(),
+        timetables: preview ? previewResult.timetables : getValidTimetables(),
+        overridden: preview ? previewResult.overridden : signals.overridden,
         metrics: preview ? null : getGenerationPerformance(),
         signals: { ...signals },
       };

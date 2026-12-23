@@ -1,5 +1,9 @@
 let timeBlockEvents = [];
 import { updateExportData } from "./ExportCal";
+import {
+  formatMeetingClock,
+  parseMeetingTime,
+} from "./timetableGeneration/utils/timeUtils";
 
 export const createCalendarEvents = (
   timetable,
@@ -26,15 +30,9 @@ export const createCalendarEvents = (
     }
     return uniqueId;
   };
-  const createEvent = (
-    course,
-    component,
-    defaultColor,
-    isAllDay,
-    courseColors,
-  ) => {
+  const createEvent = (course, component) => {
     const uniqueId = getUniqueId(component.id);
-    const customColor = courseColors[course.courseCode] || defaultColor;
+    const customColor = courseColors[course.courseCode] || "default";
     const isConflicting =
       conflictKeys?.has(`${course.courseCode}|${component.id}`) ?? false;
     const event = {
@@ -59,33 +57,15 @@ export const createCalendarEvents = (
       },
     };
 
-    if (isAllDay) {
-      event.allDay = true;
+    const interval = parseMeetingTime(component.schedule.time);
+    if (interval) {
+      event.startTime = formatMeetingClock(interval[0]);
+      event.endTime = formatMeetingClock(interval[1]);
     } else {
-      const [startTime, endTime] = component.schedule.time.split("-");
-      event.startTime = formatTime(startTime);
-      event.endTime = formatTime(endTime);
+      event.allDay = true;
     }
 
     newEvents.push(event);
-  };
-
-  const addAllDayEvent = (
-    course,
-    component,
-    color = "default",
-    courseColors,
-  ) => {
-    createEvent(course, component, color, true, courseColors);
-  };
-
-  const addTimedEvent = (
-    course,
-    component,
-    color = "default",
-    courseColors,
-  ) => {
-    createEvent(course, component, color, false, courseColors);
   };
 
   const addTimeBlockEvent = (block) => {
@@ -111,136 +91,14 @@ export const createCalendarEvents = (
   }
 
   timetable.courses.forEach((course) => {
-    const { mainComponents, secondaryComponents } = course;
-
-    if (mainComponents) {
-      mainComponents.forEach((mainComponent) => {
-        mainComponent.isMain = true;
-        // Handle both SYN and HYF formats
-        const isSynchronousOnline =
-          mainComponent.type.startsWith("SYN") ||
-          mainComponent.type.startsWith("HYF");
-
-        if (!mainComponent.schedule.time) {
-          addAllDayEvent(course, mainComponent, "default", courseColors);
-        } else if (isSynchronousOnline) {
-          // Clean up the time string by removing spaces
-          const cleanTime = mainComponent.schedule.time.replace(/\s+/g, "");
-
-          // For HYF/SYN events, use the time directly if it's in the correct format
-          if (/^\d{3,4}-\d{3,4}$/.test(cleanTime)) {
-            const modifiedComponent = { ...mainComponent };
-            modifiedComponent.schedule = {
-              ...mainComponent.schedule,
-              time: cleanTime,
-            };
-            // Ensure days are properly formatted
-            if (
-              modifiedComponent.schedule.days &&
-              !modifiedComponent.schedule.days.includes(" ")
-            ) {
-              modifiedComponent.schedule.days = modifiedComponent.schedule.days
-                .split("")
-                .join(" ");
-            }
-            addTimedEvent(course, modifiedComponent, "default", courseColors);
-          } else {
-            // Try to extract time if it's in the "SYN time" or "HYF time" format
-            const timeMatch = mainComponent.schedule.time.match(
-              /(SYN|HYF)\s*(\d{3,4}\s*-\s*\d{3,4})/,
-            );
-            if (timeMatch) {
-              const modifiedComponent = { ...mainComponent };
-              const extractedTime = timeMatch[2].replace(/\s+/g, "");
-              modifiedComponent.schedule = {
-                ...mainComponent.schedule,
-                time: extractedTime,
-              };
-              // Ensure days are properly formatted
-              if (
-                modifiedComponent.schedule.days &&
-                !modifiedComponent.schedule.days.includes(" ")
-              ) {
-                modifiedComponent.schedule.days =
-                  modifiedComponent.schedule.days.split("").join(" ");
-              }
-              addTimedEvent(course, modifiedComponent, "default", courseColors);
-            } else {
-              addAllDayEvent(course, mainComponent, "default", courseColors);
-            }
-          }
-        } else if (/[a-zA-Z]/.test(mainComponent.schedule.time)) {
-          addAllDayEvent(course, mainComponent, "default", courseColors);
-        } else {
-          // Clean up the time string for regular events too
-          const cleanTime = mainComponent.schedule.time.replace(/\s+/g, "");
-          const modifiedComponent = { ...mainComponent };
-          modifiedComponent.schedule = {
-            ...mainComponent.schedule,
-            time: cleanTime,
-          };
-          addTimedEvent(course, modifiedComponent, "default", courseColors);
-        }
-      });
+    for (const component of course.mainComponents ?? []) {
+      component.isMain = true;
+      createEvent(course, component);
     }
 
-    if (secondaryComponents) {
-      const { lab, tutorial, seminar } = secondaryComponents;
-
-      const handleComponent = (component) => {
-        if (!component) return;
-
-        const isSynchronousOnline =
-          component.type.startsWith("SYN") || component.type.startsWith("HYF");
-
-        if (!component.schedule.time) {
-          addAllDayEvent(course, component, "default", courseColors);
-        } else if (isSynchronousOnline) {
-          // Clean up the time string by removing spaces
-          const cleanTime = component.schedule.time.replace(/\s+/g, "");
-
-          // For HYF/SYN events, use the time directly if it's in the correct format
-          if (/^\d{3,4}-\d{3,4}$/.test(cleanTime)) {
-            const modifiedComponent = { ...component };
-            modifiedComponent.schedule = {
-              ...component.schedule,
-              time: cleanTime,
-            };
-            addTimedEvent(course, modifiedComponent, "default", courseColors);
-          } else {
-            // Try to extract time if it's in the "SYN time" or "HYF time" format
-            const timeMatch = component.schedule.time.match(
-              /(SYN|HYF)\s*(\d{3,4}\s*-\s*\d{3,4})/,
-            );
-            if (timeMatch) {
-              const modifiedComponent = { ...component };
-              const extractedTime = timeMatch[2].replace(/\s+/g, "");
-              modifiedComponent.schedule = {
-                ...component.schedule,
-                time: extractedTime,
-              };
-              addTimedEvent(course, modifiedComponent, "default", courseColors);
-            } else {
-              addAllDayEvent(course, component, "default", courseColors);
-            }
-          }
-        } else if (/[a-zA-Z]/.test(component.schedule.time)) {
-          addAllDayEvent(course, component, "default", courseColors);
-        } else {
-          // Clean up the time string for regular events too
-          const cleanTime = component.schedule.time.replace(/\s+/g, "");
-          const modifiedComponent = { ...component };
-          modifiedComponent.schedule = {
-            ...component.schedule,
-            time: cleanTime,
-          };
-          addTimedEvent(course, modifiedComponent, "default", courseColors);
-        }
-      };
-
-      handleComponent(lab);
-      handleComponent(tutorial);
-      handleComponent(seminar);
+    const { lab, tutorial, seminar } = course.secondaryComponents ?? {};
+    for (const component of [lab, tutorial, seminar]) {
+      if (component) createEvent(course, component);
     }
   });
 
@@ -263,19 +121,6 @@ export const getDaysOfWeek = (days) => {
     .replace(/\s+/g, "")
     .split("")
     .map((day) => dayMap[day]);
-};
-
-const formatTime = (time) => {
-  time = time.trim();
-  if (time.length < 4) {
-    time = "0" + time;
-  }
-  if (time.length === 3) {
-    time = time.substring(0, 1) + ":" + time.substring(1, 3);
-  } else {
-    time = time.substring(0, 2) + ":" + time.substring(2, 4);
-  }
-  return time;
 };
 
 const formatDate = (timestamp, isEndDate) => {

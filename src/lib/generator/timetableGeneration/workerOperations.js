@@ -104,7 +104,7 @@ export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
   if (scorer) data.order = rankPackedTimetables(data, scorer);
   return {
     data,
-    overridden: !preview && overridden,
+    overridden,
     conflictInfo,
     validCount,
     processed,

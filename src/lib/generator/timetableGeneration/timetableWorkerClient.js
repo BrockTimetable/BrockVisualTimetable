@@ -273,11 +273,11 @@ export async function requestTimetablePreview(
   if (typeof Worker === "undefined") {
     return previewTimetables(additionalCourses, additionalPins);
   }
-  const { data } = await requestWorker("generate", {
+  const { data, overridden } = await requestWorker("generate", {
     courses: [...Object.values(getCourseData()), ...additionalCourses],
     timeSlots: getTimeSlots(),
     pins: [...getPinnedComponents(), ...additionalPins],
     preview: true,
   });
-  return new TimetableResults(data);
+  return { timetables: new TimetableResults(data), overridden };
 }

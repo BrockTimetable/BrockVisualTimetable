@@ -85,7 +85,8 @@ describe.each([
       blocked: { W: [8] },
     });
     expect(rows(preview)).toEqual(rows(blocked));
-    expect(preview.signals?.overridden ?? preview.overridden).toBe(false);
+    expect(preview.overridden).toBe(true);
+    expect(preview.signals?.overridden ?? false).toBe(false);
   });
 
   it("reports no override when a pin prevents any timetable from being returned", () => {
@@ -98,7 +99,7 @@ describe.each([
       blocked: { M: [0] },
     });
 
-    expect(result.timetables).toEqual([{ courses: [] }]);
+    expect(result.timetables.flatMap(({ courses }) => courses)).toEqual([]);
     expect(result.signals?.overridden ?? result.overridden).toBe(false);
   });
 

@@ -91,10 +91,12 @@ export const previewTimetables = (additionalCourses, additionalPins = []) => {
   if (
     combinations.some((courseCombinations) => courseCombinations.length === 0)
   )
-    return [];
+    return { timetables: [], overridden: false };
 
-  return searchTimetables(combinations, { timeSlots: getTimeSlots() })
-    .timetables;
+  const { timetables, overridden } = searchTimetables(combinations, {
+    timeSlots: getTimeSlots(),
+  });
+  return { timetables, overridden };
 };
 
 export const getGenerationPerformance = () => {
