@@ -103,8 +103,8 @@ export default function CalendarNavBar({
               <div className="workspace-body space-y-2">
                 <div className="font-medium">No Timetables Generated</div>
                 <p className="text-muted-foreground">
-                  This can happen if a course is not offered for this duration
-                  or the selected courses always overlap.
+                  Check that your pinned sections are available for the selected
+                  courses and durations.
                 </p>
                 <p className="text-muted-foreground">
                   Try unblocking or unpinning some components, or remove the

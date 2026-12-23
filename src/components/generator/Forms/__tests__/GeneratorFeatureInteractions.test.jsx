@@ -249,7 +249,9 @@ describe("generator feature interactions", () => {
     expect(mocks.addPinnedComponent).toHaveBeenCalledWith(
       "COSC1P02 DURATION 2",
     );
-    expect(mocks.generateTimetables).toHaveBeenCalledWith("default");
+    expect(mocks.generateTimetables).toHaveBeenCalledWith("default", {
+      notifyNoResults: true,
+    });
     expect(setTimetables).toHaveBeenCalledWith(generatedTimetables);
     expect(setSelectedDuration).toHaveBeenCalledWith(duration);
   });
@@ -276,7 +278,9 @@ describe("generator feature interactions", () => {
     expect(setAddedCourses).toHaveBeenCalledWith([]);
     expect(mocks.removeCourseData).toHaveBeenCalledWith("COSC1P02");
     expect(mocks.clearCoursePins).toHaveBeenCalledWith("COSC1P02");
-    expect(mocks.generateTimetables).toHaveBeenCalledWith("default");
+    expect(mocks.generateTimetables).toHaveBeenCalledWith("default", {
+      notifyNoResults: true,
+    });
     expect(setTimetables).toHaveBeenCalledWith(generatedTimetables);
   });
 
@@ -304,7 +308,9 @@ describe("generator feature interactions", () => {
     );
 
     expect(setSortOption).toHaveBeenCalledWith("minimizeClassDays");
-    expect(mocks.generateTimetables).toHaveBeenCalledWith("minimizeClassDays");
+    expect(mocks.generateTimetables).toHaveBeenCalledWith("minimizeClassDays", {
+      notifyNoResults: true,
+    });
     expect(setTimetables).toHaveBeenCalledWith(generatedTimetables);
   });
 
