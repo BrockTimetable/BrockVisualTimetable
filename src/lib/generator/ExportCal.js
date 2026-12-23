@@ -1,6 +1,12 @@
 import { trackCalendarExportCompleted } from "@/lib/metrics";
 
 const ICS_TIMEZONE = "America/Toronto";
+const calendarDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ICS_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 let cachedTimetableData;
 export function exportCal({ durationCount } = {}) {
   const blob = new Blob([generateICSFileData()], { type: "text/calendar" });
@@ -97,9 +103,17 @@ function generateICSFileData() {
   return ICSData;
 }
 
-//Used to find the Unix timestamp of the next occurance of a day and time after the passed in timestamp.
-//For example: Find the exact timestamp at which an event occurs based on passing in the semester start timestamp, and time and the day array of event.
-function findPreciseEventTimestamp(baseTimestamp, daysArray, time) {
+// Use UTC for date arithmetic on Toronto wall-clock values. The result is
+// intentionally written without a Z suffix because the event carries a TZID.
+function getTorontoCalendarDate(timestamp) {
+  const parts = calendarDateFormatter.formatToParts(new Date(timestamp * 1000));
+  const { year, month, day } = Object.fromEntries(
+    parts.map(({ type, value }) => [type, Number(value)]),
+  );
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function findPreciseEventLocalTime(baseTimestamp, daysArray, time) {
   const dayMap = {
     U: 0,
     M: 1,
@@ -109,28 +123,22 @@ function findPreciseEventTimestamp(baseTimestamp, daysArray, time) {
     F: 5,
     S: 6,
   };
-  const baseDate = new Date(baseTimestamp * 1000);
-  const baseDay = baseDate.getDay();
+  const baseDate = getTorontoCalendarDate(baseTimestamp);
+  const baseDay = baseDate.getUTCDay();
   const firstDay = daysArray[0];
   const targetDay = dayMap[firstDay];
   const startHour = parseInt(time.padStart(4, "0").slice(0, 2), 10);
   const startMinute = parseInt(time.slice(-2), 10);
-  let preciseDate = baseDate;
-  let preciseTimestamp;
-  let daysUntil = (targetDay - baseDay + 7) % 7;
-  preciseDate.setDate(preciseDate.getDate() + daysUntil);
+  const daysUntil = (targetDay - baseDay + 7) % 7;
+  baseDate.setUTCDate(baseDate.getUTCDate() + daysUntil);
+  baseDate.setUTCHours(startHour, startMinute);
 
-  preciseDate.setHours(startHour);
-  preciseDate.setMinutes(startMinute);
-
-  preciseTimestamp = Math.floor(preciseDate.getTime() / 1000);
-
-  return preciseTimestamp;
+  return generateICSUtcTimestampFromDate(baseDate).slice(0, -1);
 }
 
 function generateICSEvent(
-  startTimestamp,
-  endTimestamp,
+  startLocalTime,
+  endLocalTime,
   endReoccurTimestamp,
   days,
   title,
@@ -150,25 +158,9 @@ function generateICSEvent(
   EventData =
     EventData + "DTSTAMP:" + generateICSUtcTimestampFromDate(new Date()) + "\n";
   EventData =
-    EventData +
-    "DTSTART;TZID=" +
-    ICS_TIMEZONE +
-    ":" +
-    generateICSTimeStampFromDateInTimeZone(
-      new Date(startTimestamp * 1000),
-      ICS_TIMEZONE,
-    ) +
-    "\n";
+    EventData + "DTSTART;TZID=" + ICS_TIMEZONE + ":" + startLocalTime + "\n";
   EventData =
-    EventData +
-    "DTEND;TZID=" +
-    ICS_TIMEZONE +
-    ":" +
-    generateICSTimeStampFromDateInTimeZone(
-      new Date(endTimestamp * 1000),
-      ICS_TIMEZONE,
-    ) +
-    "\n";
+    EventData + "DTEND;TZID=" + ICS_TIMEZONE + ":" + endLocalTime + "\n";
   EventData =
     EventData +
     "RRULE:FREQ=WEEKLY;" +
@@ -200,49 +192,23 @@ function addComponent(component, courseCode) {
     .split("");
   const startTime = component.schedule.time.replace(/ /g, "").split("-")[0];
   const endTime = component.schedule.time.replace(/ /g, "").split("-")[1];
-  const firststartTimestamp = findPreciseEventTimestamp(
+  const firstStartLocalTime = findPreciseEventLocalTime(
     component.schedule.startDate,
     componentdaysArray,
     startTime,
   );
-  const firstendTimestamp = findPreciseEventTimestamp(
+  const firstEndLocalTime = findPreciseEventLocalTime(
     component.schedule.startDate,
     componentdaysArray,
     endTime,
   );
   return generateICSEvent(
-    firststartTimestamp,
-    firstendTimestamp,
+    firstStartLocalTime,
+    firstEndLocalTime,
     component.schedule.endDate,
     componentdaysArray,
     courseCode + " " + component.type,
     component.instructor,
-  );
-}
-
-function generateICSTimeStampFromDateInTimeZone(date, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const valueMap = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  );
-
-  return (
-    valueMap.year +
-    valueMap.month +
-    valueMap.day +
-    "T" +
-    valueMap.hour +
-    valueMap.minute +
-    valueMap.second
   );
 }
 
