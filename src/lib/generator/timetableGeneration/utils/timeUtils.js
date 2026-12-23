@@ -15,12 +15,22 @@ function clockMinutes(time) {
 }
 
 export function parseMeetingTime(time) {
-  const [start, end, extra] = (time ?? "").replace(/\s/g, "").split("-");
+  const [start, end, extra] = (time ?? "")
+    .trimStart()
+    .replace(/^(SYN|HYF)\s*/, "")
+    .replace(/\s/g, "")
+    .split("-");
   const startMinute = clockMinutes(start);
   const endMinute = clockMinutes(end);
   return extra === undefined && startMinute < endMinute
     ? [startMinute, endMinute]
     : null;
+}
+
+export function formatMeetingClock(minutes) {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const remainder = String(minutes % 60).padStart(2, "0");
+  return `${hours}:${remainder}`;
 }
 
 export function blockedMeetingMinutes({ days, time }, timeSlots) {
