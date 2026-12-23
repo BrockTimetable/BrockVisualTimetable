@@ -6,12 +6,16 @@ Each array contains boolean values indicating whether a time slot is open (false
 */
 let timeSlots = {};
 
+export const TIME_SLOT_START_MINUTES = 8 * 60;
+export const TIME_SLOT_MINUTES = 30;
+export const TIME_SLOT_COUNT =
+  (22 * 60 - TIME_SLOT_START_MINUTES) / TIME_SLOT_MINUTES;
+
 const initializeTimeSlots = () => {
   const days = ["M", "T", "W", "R", "F", "S", "U"];
-  const slotsPerDay = (22 - 8) * 2; // Each hour has 2 slots (30 minutes each)
 
   days.forEach((day) => {
-    timeSlots[day] = Array(slotsPerDay).fill(false);
+    timeSlots[day] = Array(TIME_SLOT_COUNT).fill(false);
   });
 };
 

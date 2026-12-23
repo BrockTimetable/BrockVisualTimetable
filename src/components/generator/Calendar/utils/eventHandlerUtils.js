@@ -15,9 +15,8 @@ import {
 } from "@/lib/generator/timeSlots";
 import { requestTimetables } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
 import {
-  getNormalizedSelectionWindow,
+  getBlockableSelectionSlots,
   getSelectionDayCodes,
-  toSlotRange,
 } from "./selectionUtils.js";
 
 // Extract the complex logic for handling course component clicks
@@ -249,22 +248,13 @@ export const handleCalendarSelection = (
 ) => {
   const startDateTime = new Date(selectInfo.startStr);
   const endDateTime = new Date(selectInfo.endStr);
-  const normalizedWindow = getNormalizedSelectionWindow(
-    startDateTime,
-    endDateTime,
-  );
-  if (!normalizedWindow) return;
-
-  const { slotStart, slotEnd } = toSlotRange(
-    normalizedWindow.selectionStartMinutes,
-    normalizedWindow.selectionEndMinutes,
-  );
-  if (slotEnd <= slotStart) return;
+  const slots = getBlockableSelectionSlots(startDateTime, endDateTime);
+  if (!slots) return;
 
   const days = getSelectionDayCodes(startDateTime, endDateTime);
 
   if (days.length > 0) {
-    const newBlockIds = addTimeBlocks(days, slotStart, slotEnd);
+    const newBlockIds = addTimeBlocks(days, slots.slotStart, slots.slotEnd);
 
     // Show rename dialog once for all newly created blocks
     if (newBlockIds.length > 0) {

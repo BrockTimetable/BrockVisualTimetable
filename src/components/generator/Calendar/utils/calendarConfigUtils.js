@@ -1,12 +1,79 @@
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
+import { TIME_SLOT_MINUTES } from "@/lib/generator/timeSlots";
+import { formatMeetingClock } from "@/lib/generator/timetableGeneration/utils/timeUtils";
 import { renderEventContent } from "./calendarUtils.jsx";
+
+const getClockMinutes = (time) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+const getSlotBounds = (events, viewRange) => {
+  let firstMinute = 8 * 60;
+  let lastMinute = 23 * 60;
+  const visibleDays = [];
+
+  if (viewRange) {
+    const day = new Date(viewRange.start);
+    while (day < viewRange.end) {
+      // Recurrence dates are date-only strings. Match the calendar's local day.
+      const date = new Date(
+        Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()),
+      )
+        .toISOString()
+        .slice(0, 10);
+      visibleDays.push({ date, weekday: String(day.getDay()) });
+      day.setDate(day.getDate() + 1);
+    }
+  }
+
+  for (const event of events) {
+    const {
+      allDay,
+      extendedProps,
+      startTime,
+      endTime,
+      daysOfWeek,
+      startRecur,
+      endRecur,
+    } = event;
+    if (allDay || extendedProps?.isBlocked || !startTime || !endTime) continue;
+
+    const start = getClockMinutes(startTime);
+    const end = getClockMinutes(endTime);
+    if (start >= firstMinute && end <= lastMinute) continue;
+
+    const occursThisWeek = visibleDays.some(
+      ({ date, weekday }) =>
+        daysOfWeek?.includes(weekday) &&
+        (!startRecur || date >= startRecur) &&
+        (!endRecur || date < endRecur),
+    );
+    if (occursThisWeek) {
+      firstMinute = Math.min(
+        firstMinute,
+        Math.floor(start / TIME_SLOT_MINUTES) * TIME_SLOT_MINUTES,
+      );
+      lastMinute = Math.max(
+        lastMinute,
+        Math.ceil(end / TIME_SLOT_MINUTES) * TIME_SLOT_MINUTES,
+      );
+    }
+  }
+
+  return {
+    slotMinTime: `${formatMeetingClock(firstMinute)}:00`,
+    slotMaxTime: `${formatMeetingClock(lastMinute)}:00`,
+  };
+};
 
 export const getFullCalendarConfig = ({
   calendarRef,
   showWeekends,
   events = [],
+  viewRange,
   handleDatesSet,
   handleEventClick,
   handleSelect,
@@ -41,9 +108,8 @@ export const getFullCalendarConfig = ({
   listDayFormat: { weekday: "long" },
   listDaySideFormat: false,
   noEventsContent: "No classes this week",
-  slotMinTime: "08:00:00",
-  slotMaxTime: "23:00:00",
-  slotDuration: "00:30:00",
+  ...getSlotBounds(events, viewRange),
+  slotDuration: `${formatMeetingClock(TIME_SLOT_MINUTES)}:00`,
   allDaySlot: true,
   allDayText: "ONLINE",
   eventContent: (eventInfo) =>
