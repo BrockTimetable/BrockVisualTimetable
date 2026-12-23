@@ -3,6 +3,7 @@ import eventBus from "@/lib/eventBus";
 import { getCourseData } from "@/lib/generator/courseData";
 import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
 import { getTimeSlots } from "@/lib/generator/timeSlots";
+import { overlapWeekdays } from "../__eval__/attendanceOracle";
 import { course, section, workloads } from "../__eval__/catalogs";
 import { loadScenario, runScenario } from "../__eval__/runScenario";
 import { createTimetableScorer } from "../utils/sortUtils";
@@ -52,9 +53,11 @@ function compatible(first, second) {
     second.schedule.startDate,
   );
   const earliestEnd = Math.min(first.schedule.endDate, second.schedule.endDate);
-  if (latestStart > earliestEnd) return true;
+  const weekdays = overlapWeekdays(latestStart, earliestEnd);
   const occupied = new Set(occupiedHalfHours(first));
-  return occupiedHalfHours(second).every((slot) => !occupied.has(slot));
+  return occupiedHalfHours(second).every(
+    (slot) => !weekdays.has(slot[0]) || !occupied.has(slot),
+  );
 }
 
 afterEach(() => loadScenario({}));
