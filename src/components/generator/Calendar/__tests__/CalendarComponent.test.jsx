@@ -1,7 +1,13 @@
 /* @vitest-environment jsdom */
 import React from "react";
 import PropTypes from "prop-types";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterEach,
@@ -49,7 +55,7 @@ vi.mock("@fullcalendar/react", async () => {
   const React = await import("react");
 
   const MockFullCalendar = React.forwardRef(function MockFullCalendar(
-    { events = [], eventClick, datesSet, select, initialView },
+    { events = [], eventClick, datesSet, select, initialView, weekends },
     ref,
   ) {
     const [viewType, setViewType] = React.useState(
@@ -79,7 +85,11 @@ vi.mock("@fullcalendar/react", async () => {
     }, [datesSet]);
 
     return (
-      <div aria-label="Calendar events" data-view-type={viewType}>
+      <div
+        aria-label="Calendar events"
+        data-view-type={viewType}
+        data-weekends={weekends}
+      >
         <button
           type="button"
           onClick={() =>
@@ -114,6 +124,7 @@ vi.mock("@fullcalendar/react", async () => {
   MockFullCalendar.propTypes = {
     events: PropTypes.array,
     initialView: PropTypes.string,
+    weekends: PropTypes.bool,
     eventClick: PropTypes.func,
     datesSet: PropTypes.func,
     select: PropTypes.func,
@@ -396,6 +407,37 @@ describe("CalendarComponent user interactions", () => {
       );
     });
   });
+
+  it.each(["Saturday", "Sunday"])(
+    "shows %s blocks on mobile even with a weekday-only timetable",
+    async (day) => {
+      isMobileViewport = true;
+      const { rerenderCalendar } = renderCalendar();
+      const calendar = screen.getByLabelText("Calendar events");
+      expect(calendar.dataset.weekends).toBe("false");
+
+      await userEvent.click(screen.getByRole("button", { name: "Block time" }));
+      await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+      await userEvent.click(screen.getByRole("button", { name: day }));
+      await userEvent.type(screen.getByRole("textbox"), "Weekend job");
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Block time",
+        }),
+      );
+      rerenderCalendar({ timetables: [timetable, alternateTimetable] });
+
+      expect(
+        await screen.findByRole("button", { name: "Weekend job" }),
+      ).toBeTruthy();
+      expect(calendar.dataset.weekends).toBe("true");
+
+      const block = getTimeBlockEvents()[0];
+      removeTimeBlockEvent(block.id);
+      rerenderCalendar({ timetables: [timetable] });
+      await waitFor(() => expect(calendar.dataset.weekends).toBe("false"));
+    },
+  );
 
   it("creates a blocked time slot when the user selects time on the calendar", async () => {
     const { setTimetables } = renderCalendar();
