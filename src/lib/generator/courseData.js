@@ -12,7 +12,8 @@ export const resolveSectionIds = (sections) =>
         (s) =>
           s.id !== "0" &&
           s.schedule.duration === section.schedule.duration &&
-          s.sectionNumber === section.sectionNumber,
+          (s.courseSection ?? s.sectionNumber) ===
+            (section.courseSection ?? section.sectionNumber),
       );
       if (matchingSection) {
         return { ...section, id: matchingSection.id };

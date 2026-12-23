@@ -14,6 +14,10 @@ function publishedCourse(code) {
     .find(({ courseCode }) => courseCode === code);
 }
 
+function brockSection(id, courseSection, secondaryType, details) {
+  return { ...section(id, details), courseSection, secondaryType };
+}
+
 function runPacked(scenario) {
   loadScenario(scenario);
   const preview = scenario.preview;
@@ -93,6 +97,118 @@ describe.each([
       [[["4412105", "LEC", "1600-1800"], "4412402", null, null]],
     ]);
     expect(result.signals?.overridden ?? result.overridden).toBe(true);
+  });
+
+  it.each([
+    ["2", ["4410103", "4420106"], ["4410401", "4420401"], ["3", "6"]],
+    ["3", ["4416104", "6096108"], ["4416401", "6096401"], ["4", "8"]],
+  ])(
+    "uses Brock's exclusive lab sections for ITIS 1P97 D%s with colliding IDs",
+    (duration, lectures, labs, sections) => {
+      const result = run({
+        courses: [
+          course(
+            "ITIS1P97",
+            lectures.map((id, i) =>
+              brockSection(id, sections[i], "E", {
+                duration,
+                sectionNumber: sections[i],
+                days: "M",
+              }),
+            ),
+            {
+              labs: labs.map((id, i) =>
+                brockSection(id, sections[i], "E", {
+                  duration,
+                  sectionNumber: "1",
+                  days: "T",
+                  type: "LAB",
+                }),
+              ),
+            },
+          ),
+        ],
+      });
+
+      const pairs = result.timetables.map(({ courses: [option] }) => [
+        option.mainComponents[0].id,
+        option.secondaryComponents.lab?.id,
+      ]);
+      expect(pairs).toEqual([
+        [lectures[0], labs[0]],
+        [lectures[1], labs[1]],
+      ]);
+    },
+  );
+
+  it("allows common secondary components across course sections within the same duration", () => {
+    const shared = course(
+      "SHARED",
+      [
+        brockSection("1001", "1", "C", { duration: "2" }),
+        brockSection("1002", "2", "C", { duration: "2" }),
+        brockSection("1003", "1", "C", { duration: "3" }),
+      ],
+      {
+        labs: [
+          brockSection("2001", "1", "C", {
+            duration: "2",
+            days: "T",
+            type: "LAB",
+          }),
+          brockSection("2003", "1", "C", {
+            duration: "3",
+            days: "T",
+            type: "LAB",
+          }),
+        ],
+        tutorials: [
+          brockSection("3001", "1", "C", {
+            duration: "2",
+            days: "W",
+            type: "TUT",
+          }),
+        ],
+        seminars: [
+          brockSection("4001", "1", "C", {
+            duration: "2",
+            days: "R",
+            type: "SEM",
+          }),
+        ],
+      },
+    );
+
+    expect(rows(run({ courses: [shared] }))).toEqual([
+      [[["1001", "LEC", "800-830"], "2001", "3001", "4001"]],
+      [[["1002", "LEC", "800-830"], "2001", "3001", "4001"]],
+      [[["1003", "LEC", "800-830"], "2003", null, null]],
+    ]);
+  });
+
+  it("uses the course section to attach main meetings with placeholder IDs", () => {
+    const item = course("MULTI", [
+      brockSection("1001", "1", "E", { type: "LAB", sectionNumber: "LAB" }),
+      brockSection("1002", "2", "E", { type: "LAB", sectionNumber: "LAB" }),
+      brockSection("0", "2", "E", {
+        type: "LEC2",
+        sectionNumber: "2",
+        days: "T",
+      }),
+    ]);
+
+    expect(rows(run({ preview: { courses: [item] } }))).toEqual([
+      [[["1001", "LAB", "800-830"], null, null, null]],
+      [
+        [
+          ["1002", "LAB", "800-830"],
+          ["1002", "LEC2", "800-830"],
+          null,
+          null,
+          null,
+        ],
+      ],
+    ]);
   });
 
   it("deduplicates BIOL 3P03 meetings after resolving placeholder IDs", () => {

@@ -53,6 +53,19 @@ function linkCode(component) {
   return id.charAt(Math.min(3, id.length - 1));
 }
 
+function matchesSecondary(main, secondary, soleMain) {
+  if (secondary.schedule.duration !== main.schedule.duration) return false;
+
+  const secondaryType = secondary.secondaryType ?? main.secondaryType;
+  if (secondaryType === "C") return true;
+  if (secondaryType === "E" && main.courseSection && secondary.courseSection) {
+    return main.courseSection === secondary.courseSection;
+  }
+
+  // Previously imported timetables only have the component IDs.
+  return soleMain || linkCode(secondary) === linkCode(main);
+}
+
 export const generateSingleCourseCombinations = (
   course,
   timeSlots,
@@ -111,10 +124,8 @@ export const generateSingleCourseCombinations = (
     let cost = blockedFraction(mainComponents, timeSlots);
     const choices = [];
     for (const group of secondaryGroups) {
-      const linked = group.options.filter(
-        ({ component }) =>
-          component.schedule.duration === duration &&
-          (soleMain || linkCode(component) === linkCode(main)),
+      const linked = group.options.filter(({ component }) =>
+        matchesSecondary(main, component, soleMain),
       );
       if (!linked.length && !group.requiredByPin) {
         choices.push([null]);
