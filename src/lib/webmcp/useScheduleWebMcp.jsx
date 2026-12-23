@@ -39,6 +39,7 @@ import {
 } from "@/components/generator/Calendar/utils/calendarViewUtils";
 import {
   buildScheduleCandidates,
+  describeMeeting,
   describeOption,
   getScheduleMetrics,
   normalizeCourseCode,
@@ -415,11 +416,7 @@ export function useScheduleWebMcp({
         candidate.timetable,
         preferencesRef.current,
       ),
-      meetings: metrics.meetings.map((meeting) => ({
-        ...meeting,
-        start: `${String(Math.floor(meeting.start / 60)).padStart(2, "0")}:${String(meeting.start % 60).padStart(2, "0")}`,
-        end: `${String(Math.floor(meeting.end / 60)).padStart(2, "0")}:${String(meeting.end % 60).padStart(2, "0")}`,
-      })),
+      meetings: metrics.meetings.map(describeMeeting),
       courses: (candidate.timetable.courses || []).map((course) => ({
         code: course.courseCode,
         name: course.courseName,
@@ -437,11 +434,7 @@ export function useScheduleWebMcp({
         preferences,
         metrics,
       ),
-      meetings: metrics.meetings.map((meeting) => ({
-        ...meeting,
-        start: `${String(Math.floor(meeting.start / 60)).padStart(2, "0")}:${String(meeting.start % 60).padStart(2, "0")}`,
-        end: `${String(Math.floor(meeting.end / 60)).padStart(2, "0")}:${String(meeting.end % 60).padStart(2, "0")}`,
-      })),
+      meetings: metrics.meetings.map(describeMeeting),
     };
   };
 

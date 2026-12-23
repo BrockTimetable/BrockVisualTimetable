@@ -107,7 +107,11 @@ export function resolveLegacyLinkSelection({
 
   visit(0);
   const ordered = valid.length
-    ? sortTimetables(valid, sort, legacyDays, legacyMeetingMinutes)
+    ? sortTimetables(valid, sort, {
+        readDays: legacyDays,
+        readTime: legacyMeetingMinutes,
+        legacyRanking: true,
+      })
     : fallback;
   const visible = getVisibleTimetables(ordered, range);
   const selected = Math.min(index, ordered.length - 1);
