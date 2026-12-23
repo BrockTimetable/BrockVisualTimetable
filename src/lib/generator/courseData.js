@@ -5,8 +5,8 @@ Note: In cases where we have multiple main course components, (such as two LECs)
 the additional components by default have a section ID of "0". In order to associate
 the two components together the "0" id is replaced with the primary main course component ID.
 */
-const replaceSectionId = (sections) => {
-  sections.forEach((section) => {
+export const resolveSectionIds = (sections) =>
+  sections.map((section) => {
     if (section.id === "0") {
       const matchingSection = sections.find(
         (s) =>
@@ -15,11 +15,11 @@ const replaceSectionId = (sections) => {
           s.sectionNumber === section.sectionNumber,
       );
       if (matchingSection) {
-        section.id = matchingSection.id;
+        return { ...section, id: matchingSection.id };
       }
     }
+    return section;
   });
-};
 
 const initializeCourseData = (courseCode) => {
   if (!courseData[courseCode]) {
@@ -41,7 +41,9 @@ export const storeCourseData = (course) => {
   courseData[courseCode].courseCode = courseCode;
   courseData[courseCode].courseName = courseName || "";
   courseData[courseCode].sections.push(...sections);
-  replaceSectionId(courseData[courseCode].sections);
+  courseData[courseCode].sections = resolveSectionIds(
+    courseData[courseCode].sections,
+  );
   courseData[courseCode].labs.push(...labs);
   courseData[courseCode].tutorials.push(...tutorials);
   courseData[courseCode].seminars.push(...seminars);

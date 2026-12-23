@@ -1,7 +1,52 @@
 // Brock uses one character per weekday, with optional whitespace between codes.
-export const parseMeetingDays = (days) => days.replace(/\s/g, "").split("");
+export const parseMeetingDays = (days) =>
+  (days ?? "").replace(/\s/g, "").split("");
 
-// Converts string time (e.g., "830", "1430") to calendar slot index
+const slotStart = 8 * 60;
+const slotMinutes = 30;
+
+function clockMinutes(time) {
+  if (!/^\d{3,4}$/.test(time)) return NaN;
+  const hours = Number(time.slice(0, -2));
+  const minutes = Number(time.slice(-2));
+  return minutes < 60 && (hours < 24 || (hours === 24 && minutes === 0))
+    ? hours * 60 + minutes
+    : NaN;
+}
+
+export function parseMeetingTime(time) {
+  const [start, end, extra] = (time ?? "").replace(/\s/g, "").split("-");
+  const startMinute = clockMinutes(start);
+  const endMinute = clockMinutes(end);
+  return extra === undefined && startMinute < endMinute
+    ? [startMinute, endMinute]
+    : null;
+}
+
+export function blockedMeetingMinutes({ days, time }, timeSlots) {
+  const interval = parseMeetingTime(time);
+  if (!interval) return { total: 0, blocked: 0 };
+  const [start, end] = interval;
+  const weekdays = parseMeetingDays(days);
+  let blocked = 0;
+  for (const day of weekdays) {
+    const slots = timeSlots[day];
+    if (!slots) continue;
+    const first = Math.max(0, Math.floor((start - slotStart) / slotMinutes));
+    const last = Math.min(
+      slots.length,
+      Math.ceil((end - slotStart) / slotMinutes),
+    );
+    for (let slot = first; slot < last; slot++) {
+      if (!slots[slot]) continue;
+      const from = slotStart + slot * slotMinutes;
+      blocked += Math.min(end, from + slotMinutes) - Math.max(start, from);
+    }
+  }
+  return { total: weekdays.length * (end - start), blocked };
+}
+
+// The original calendar slot conversion is used when resolving positional links.
 export const timeToSlot = (time) => {
   const timeCache = {
     800: 0,
@@ -45,6 +90,13 @@ export const timeToSlot = (time) => {
 
   return (hours - 8) * 2 + (minutes === 30 ? 1 : 0);
 };
+
+export function legacyMeetingMinutes(time) {
+  if (!time || /[a-zA-Z]/.test(time)) return null;
+  return time
+    .split("-")
+    .map((part) => timeToSlot(part.trim()) * slotMinutes + slotStart);
+}
 
 export const isSlotAvailable = (timeSlots, day, startSlot, endSlot) => {
   const slots = timeSlots[day];

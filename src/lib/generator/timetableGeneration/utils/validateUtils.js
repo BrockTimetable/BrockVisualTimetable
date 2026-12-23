@@ -1,9 +1,9 @@
-import { parseMeetingDays, timeToSlot } from "./timeUtils";
+import { parseMeetingDays, parseMeetingTime } from "./timeUtils";
 import { getBaseComponentId } from "./componentIDUtils";
 
 const dateRangesOverlap = (start1, end1, start2, end2) =>
   start1 <= end2 && start2 <= end1;
-const timeSlotsOverlap = (start1, end1, start2, end2) =>
+const timesOverlap = (start1, end1, start2, end2) =>
   start1 < end2 && start2 < end1;
 
 // Describes the meetings in one course combination, skipping
@@ -12,8 +12,11 @@ const timeSlotsOverlap = (start1, end1, start2, end2) =>
 export const describeCourseMeetings = (course) =>
   describeMeetingsWithDays(course, parseMeetingDays);
 
-export const describeMeetingsWithDays = (course, readDays) => {
-  const timeRegex = /[a-zA-Z]/;
+export const describeMeetingsWithDays = (
+  course,
+  readDays,
+  readTime = parseMeetingTime,
+) => {
   const meetings = [];
   const taggedComponents = [
     ...course.mainComponents.map((component) => ({
@@ -28,11 +31,9 @@ export const describeMeetingsWithDays = (course, readDays) => {
   for (const { component, pinType } of taggedComponents) {
     if (!component) continue;
     const { days, time, startDate, endDate } = component.schedule;
-    if (!time || timeRegex.test(time)) continue;
-
-    const [startSlot, endSlot] = time
-      .split("-")
-      .map((t) => timeToSlot(t.trim()));
+    const interval = readTime(time);
+    if (!interval) continue;
+    const [startMinute, endMinute] = interval;
 
     meetings.push({
       courseCode: course.courseCode,
@@ -43,8 +44,8 @@ export const describeMeetingsWithDays = (course, readDays) => {
       baseComponentId: getBaseComponentId(component.id),
       days: readDays(days),
       time,
-      startSlot,
-      endSlot,
+      startMinute,
+      endMinute,
       startDate,
       endDate,
     });
@@ -54,11 +55,11 @@ export const describeMeetingsWithDays = (course, readDays) => {
 };
 
 export const componentsConflict = (comp1, comp2) =>
-  timeSlotsOverlap(
-    comp1.startSlot,
-    comp1.endSlot,
-    comp2.startSlot,
-    comp2.endSlot,
+  timesOverlap(
+    comp1.startMinute,
+    comp1.endMinute,
+    comp2.startMinute,
+    comp2.endMinute,
   ) &&
   dateRangesOverlap(
     comp1.startDate,

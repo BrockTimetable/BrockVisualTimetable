@@ -156,5 +156,16 @@ export const workloads = [
     courses: lateSolution,
     knownSolution: ["1002", "2000", "100", "200", "300"],
   },
+  {
+    id: "minute-precision",
+    description: "An off-grid end time overlaps one option and abuts another",
+    courses: [
+      course("FIRST", [section("1001", { time: "900-945" })]),
+      course("SECOND", [
+        section("2001", { time: "930-1000" }),
+        section("2002", { time: "945-1000" }),
+      ]),
+    ],
+  },
   ...brockProgramWorkloads,
 ];

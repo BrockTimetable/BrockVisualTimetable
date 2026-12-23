@@ -43,10 +43,10 @@ function rankPackedTimetables(data, scorer) {
     maxDays = Math.max(maxDays, days[row]);
   }
 
-  // Scores are in half-hour increments. Use stable counting sort when the
-  // number of possible scores is smaller than the result set.
+  // Use stable counting sort when the number of possible minute scores
+  // is smaller than the result set.
   const dayCount = maxDays + 1;
-  const bucketCount = ((maxGap - minGap) / 30 + 1) * dayCount;
+  const bucketCount = (maxGap - minGap + 1) * dayCount;
   const order = new Uint32Array(data.length);
   if (!Number.isSafeInteger(bucketCount) || bucketCount >= data.length) {
     for (let row = 0; row < data.length; row++) order[row] = row;
@@ -54,7 +54,7 @@ function rankPackedTimetables(data, scorer) {
   }
 
   const offsets = new Uint32Array(bucketCount);
-  const bucketFor = (row) => ((gaps[row] - minGap) / 30) * dayCount + days[row];
+  const bucketFor = (row) => (gaps[row] - minGap) * dayCount + days[row];
   for (let row = 0; row < data.length; row++) offsets[bucketFor(row)]++;
   let start = 0;
   for (let bucket = 0; bucket < offsets.length; bucket++) {

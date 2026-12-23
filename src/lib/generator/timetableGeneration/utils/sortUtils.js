@@ -19,27 +19,27 @@ function calculateDayGap(slots) {
   let firstStart = Infinity;
   let lastStart = -Infinity;
   let lastEnd = 0;
-  let occupiedSlots = 0;
-  for (const { startSlot, endSlot } of slots) {
-    firstStart = Math.min(firstStart, startSlot);
-    if (startSlot >= lastStart) {
-      lastStart = startSlot;
-      lastEnd = endSlot;
+  let occupiedMinutes = 0;
+  for (const { startMinute, endMinute } of slots) {
+    firstStart = Math.min(firstStart, startMinute);
+    if (startMinute >= lastStart) {
+      lastStart = startMinute;
+      lastEnd = endMinute;
     }
-    occupiedSlots += endSlot - startSlot;
+    occupiedMinutes += endMinute - startMinute;
   }
 
   // Summing the adjacent gaps equals the day's span minus the total meeting
   // time. For equal starts, the last meeting follows the original stable sort.
-  if (Number.isFinite(occupiedSlots)) {
-    return (lastEnd - firstStart - occupiedSlots) * 30;
+  if (Number.isFinite(occupiedMinutes)) {
+    return lastEnd - firstStart - occupiedMinutes;
   }
 
   // Preserve the existing comparison for incomplete time slots.
-  slots.sort((a, b) => a.startSlot - b.startSlot);
+  slots.sort((a, b) => a.startMinute - b.startMinute);
   let minutes = 0;
   for (let index = 1; index < slots.length; index++) {
-    minutes += (slots[index].startSlot - slots[index - 1].endSlot) * 30;
+    minutes += slots[index].startMinute - slots[index - 1].endMinute;
   }
   return minutes;
 }
@@ -53,7 +53,11 @@ function calculateWaitingTime(daySlots) {
   return minutes;
 }
 
-export function createTimetableScorer(sortOption, readDays = parseMeetingDays) {
+export function createTimetableScorer(
+  sortOption,
+  readDays = parseMeetingDays,
+  readTime,
+) {
   const rankWaiting = sortOption === "sortByWaitingTime";
   if (!rankWaiting && sortOption !== "minimizeClassDays") return null;
 
@@ -65,7 +69,9 @@ export function createTimetableScorer(sortOption, readDays = parseMeetingDays) {
     if (!score) {
       score = {
         days: getClassDays(course, readDays),
-        meetings: rankWaiting ? describeMeetingsWithDays(course, readDays) : [],
+        meetings: rankWaiting
+          ? describeMeetingsWithDays(course, readDays, readTime)
+          : [],
       };
       courseScores.set(course, score);
     }
@@ -95,8 +101,8 @@ export function createTimetableScorer(sortOption, readDays = parseMeetingDays) {
   };
 }
 
-export function sortTimetables(timetables, sortOption, readDays) {
-  const score = createTimetableScorer(sortOption, readDays);
+export function sortTimetables(timetables, sortOption, readDays, readTime) {
+  const score = createTimetableScorer(sortOption, readDays, readTime);
   if (!score) return timetables;
   const ranked = timetables.map((timetable) => ({
     timetable,
