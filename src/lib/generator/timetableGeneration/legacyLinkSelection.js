@@ -1,12 +1,13 @@
 import { getVisibleTimetables } from "@/components/generator/Calendar/utils/calendarViewUtils";
 import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
-import { generateSingleCourseCombinations } from "./utils/combinationUtils";
+import { generateLegacyCourseCombinations } from "./utils/legacyCourseCombinations";
 import { sortTimetables } from "./utils/sortUtils";
 import {
   componentsConflict,
   describeMeetingsWithDays,
   findTimetableConflicts,
 } from "./utils/validateUtils";
+import { legacyMeetingMinutes } from "./utils/timeUtils";
 
 // v2/v3 links refer to a position in the results from deployed revision
 // 726e94c. Keep its cutoff, weekday parsing and iteration order here so only
@@ -46,13 +47,14 @@ export function resolveLegacyLinkSelection({
 }) {
   const meetings = new Map();
   const groups = courses.map((course) =>
-    generateSingleCourseCombinations(course, timeSlots, {
+    generateLegacyCourseCombinations(course, timeSlots, {
       pinnedComponents: pins,
-      markPinned: false,
-      emitOverride: false,
       combineSecondaries: legacySecondaries,
     }).map((option) => {
-      meetings.set(option, describeMeetingsWithDays(option, legacyDays));
+      meetings.set(
+        option,
+        describeMeetingsWithDays(option, legacyDays, legacyMeetingMinutes),
+      );
       return option;
     }),
   );
@@ -97,7 +99,7 @@ export function resolveLegacyLinkSelection({
 
   visit(0);
   const ordered = valid.length
-    ? sortTimetables(valid, sort, legacyDays)
+    ? sortTimetables(valid, sort, legacyDays, legacyMeetingMinutes)
     : fallback;
   const visible = getVisibleTimetables(ordered, range);
   const selected = Math.min(index, ordered.length - 1);
