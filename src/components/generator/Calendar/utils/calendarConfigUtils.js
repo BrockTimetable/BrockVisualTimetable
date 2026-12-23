@@ -6,7 +6,7 @@ import { renderEventContent } from "./calendarUtils.jsx";
 export const getFullCalendarConfig = ({
   calendarRef,
   showWeekends,
-  events,
+  events = [],
   handleDatesSet,
   handleEventClick,
   handleSelect,
@@ -20,7 +20,13 @@ export const getFullCalendarConfig = ({
   ref: calendarRef,
   plugins: [timeGridPlugin, listPlugin, interactionPlugin],
   initialView: "timeGridWeek",
-  weekends: showWeekends,
+  weekends:
+    showWeekends ||
+    events.some(
+      ({ extendedProps, daysOfWeek }) =>
+        extendedProps?.isBlocked &&
+        daysOfWeek?.some((day) => day === "0" || day === "6"),
+    ),
   headerToolbar: false,
   height: isMobile && calendarView === "listWeek" ? "auto" : 835,
   dayHeaderFormat: { weekday: "short" },
