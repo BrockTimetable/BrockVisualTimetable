@@ -62,6 +62,16 @@ const forcedConflict = [
   ...syntheticCourses(["T", "W", "R", "F"], 8),
 ];
 
+const internalClash = [
+  course("FIXED", [section("2001", { days: "MT" })]),
+  course("CHOICE", [
+    section("1001"),
+    section("1001", { days: "R", time: "900-1000" }),
+    section("1001", { days: "R", time: "930-1030" }),
+    section("1002", { days: "T" }),
+  ]),
+];
+
 // The first lecture clashes with all 16 SECOND sections. Its subtree contains
 // 16⁴ schedules, so the former cap stopped before trying FIRST 1002.
 const lateSolution = [
@@ -74,6 +84,26 @@ const lateSolution = [
 ];
 
 export const workloads = [
+  {
+    id: "friday-only-intersection",
+    description: "Two Monday meetings whose dates intersect only on Friday",
+    courses: [
+      course("FIRST", [
+        section("1001", { startDate: "1788753600", endDate: "1789099200" }),
+      ]),
+      course("SECOND", [
+        section("2001", { startDate: "1789099200", endDate: "1789704000" }),
+      ]),
+    ],
+  },
+  {
+    id: "prefixed-timed-clash",
+    description: "SYN and HYF sections with an overlapping Monday meeting",
+    courses: [
+      course("FIRST", [section("1001", { type: "SYN", time: "SYN 800-830" })]),
+      course("SECOND", [section("2001", { type: "HYF", time: "HYF 815-845" })]),
+    ],
+  },
   {
     id: "brock-four-courses",
     description: "Four Brock courses with lectures, labs, and seminars",
@@ -148,6 +178,19 @@ export const workloads = [
     description:
       "4,096 candidates with an unavoidable clash and tied fallback schedules",
     courses: forcedConflict,
+  },
+  {
+    id: "fallback-internal-clash",
+    description:
+      "Only one of two cross-course fallback ties is internally compatible",
+    courses: internalClash,
+  },
+  {
+    id: "fallback-only-internal-clash",
+    description:
+      "Pinning the internally conflicting section leaves no usable schedule",
+    courses: internalClash,
+    pins: ["CHOICE MAIN 1001"],
   },
   {
     id: "solution-after-cap",

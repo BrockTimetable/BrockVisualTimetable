@@ -21,7 +21,7 @@ import { requestWorker } from "../timetableWorkerClient";
 function generateBoth(id, sort) {
   const workload = workloads.find((entry) => entry.id === id);
   const sortOption = sort ?? workload.sort;
-  const { timetables: expected } = runScenario({
+  const { timetables: expected, signals } = runScenario({
     ...workload,
     sort: sortOption,
   });
@@ -31,7 +31,7 @@ function generateBoth(id, sort) {
     timeSlots: getTimeSlots(),
     sort: sortOption,
   });
-  return { expected, ...packed };
+  return { expected, expectedConflict: signals.conflict, ...packed };
 }
 
 describe("worker timetable results", () => {
@@ -93,20 +93,24 @@ describe("worker timetable results", () => {
     ).toEqual({ index: -1 });
   });
 
-  it.each(["brock-pins-and-blocks", "conflict-fallback", "solution-after-cap"])(
-    "preserves order and conflict metadata for %s",
-    (id) => {
-      const { expected, data } = generateBoth(id);
-      expect(data.length).toBe(expected.length);
-      // Include both sides of a storage chunk boundary and the final page.
-      const positions = [0, 1, 4095, 4096, data.length - 1];
-      for (const index of positions.filter(
-        (position) => position < data.length,
-      )) {
-        expect(timetableAt(data, index)).toEqual(expected[index]);
-      }
-    },
-  );
+  it.each([
+    "brock-pins-and-blocks",
+    "conflict-fallback",
+    "fallback-internal-clash",
+    "fallback-only-internal-clash",
+    "solution-after-cap",
+  ])("preserves order and conflict metadata for %s", (id) => {
+    const { expected, expectedConflict, data, conflictInfo } = generateBoth(id);
+    expect(data.length).toBe(expected.length);
+    expect(conflictInfo).toEqual(expectedConflict);
+    // Include both sides of a storage chunk boundary and the final page.
+    const positions = [0, 1, 4095, 4096, data.length - 1];
+    for (const index of positions.filter(
+      (position) => position >= 0 && position < data.length,
+    )) {
+      expect(timetableAt(data, index)).toEqual(expected[index]);
+    }
+  });
 
   it("matches calendar deduplication and preference ranking across academic terms", () => {
     const { expected, data } = generateBoth("brock-four-courses");

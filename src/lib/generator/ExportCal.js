@@ -3,6 +3,10 @@ import {
   getTorontoCalendarDate,
   TORONTO_TIME_ZONE as ICS_TIMEZONE,
 } from "./calendarDate";
+import {
+  parseMeetingDays,
+  parseMeetingTime,
+} from "./timetableGeneration/utils/timeUtils";
 
 let cachedTimetableData;
 export function exportCal({ durationCount } = {}) {
@@ -49,58 +53,18 @@ function generateICSFileData() {
     "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\n" +
     "END:STANDARD\n" +
     "END:VTIMEZONE\n";
-  const courses = cachedTimetableData.courses;
-  for (let i = 0; i < courses.length; i++) {
-    const courseCode = courses[i].courseCode;
-    const mainComponents = cachedTimetableData.courses[i].mainComponents;
-    for (let j = 0; j < mainComponents.length; j++) {
-      let component = mainComponents[j];
-      if (
-        !component.schedule.time ||
-        component.schedule.time == "Project Course"
-      ) {
-        continue;
-      }
-      ICSData = ICSData + addComponent(component, courseCode);
-    }
-
-    let secondaryComponents =
-      cachedTimetableData.courses[i].secondaryComponents;
-    if (secondaryComponents.lab) {
-      let component = secondaryComponents.lab;
-      if (
-        component.schedule.time ||
-        component.schedule.time == "Project Course"
-      ) {
-        ICSData = ICSData + addComponent(component, courseCode);
-      }
-    }
-
-    if (secondaryComponents.seminar) {
-      let component = secondaryComponents.seminar;
-      if (
-        component.schedule.time ||
-        component.schedule.time == "Project Course"
-      ) {
-        ICSData = ICSData + addComponent(component, courseCode);
-      }
-    }
-
-    if (secondaryComponents.tutorial) {
-      let component = secondaryComponents.tutorial;
-      if (
-        component.schedule.time ||
-        component.schedule.time == "Project Course"
-      ) {
-        ICSData = ICSData + addComponent(component, courseCode);
-      }
+  for (const course of cachedTimetableData.courses) {
+    const { courseCode, mainComponents, secondaryComponents } = course;
+    const { lab, seminar, tutorial } = secondaryComponents ?? {};
+    for (const component of [...mainComponents, lab, seminar, tutorial]) {
+      if (component) ICSData += addComponent(component, courseCode);
     }
   }
   ICSData = ICSData + "END:VCALENDAR";
   return ICSData;
 }
 
-function findPreciseEventLocalTime(baseTimestamp, daysArray, time) {
+function findPreciseEventLocalTime(baseTimestamp, daysArray, minutes) {
   const dayMap = {
     U: 0,
     M: 1,
@@ -119,11 +83,9 @@ function findPreciseEventLocalTime(baseTimestamp, daysArray, time) {
     const nearestDistance = (nearestDay - baseDay + 7) % 7;
     return candidateDistance < nearestDistance ? candidateDay : nearestDay;
   }, dayMap[firstDay]);
-  const startHour = parseInt(time.padStart(4, "0").slice(0, 2), 10);
-  const startMinute = parseInt(time.slice(-2), 10);
   const daysUntil = (targetDay - baseDay + 7) % 7;
   baseDate.setUTCDate(baseDate.getUTCDate() + daysUntil);
-  baseDate.setUTCHours(startHour, startMinute);
+  baseDate.setUTCHours(Math.floor(minutes / 60), minutes % 60);
 
   return generateICSUtcTimestampFromDate(baseDate).slice(0, -1);
 }
@@ -179,26 +141,26 @@ function generateICSEvent(
 }
 
 function addComponent(component, courseCode) {
-  const componentdaysArray = component.schedule.days
-    .replace(/ /g, "")
-    .split("");
-  const startTime = component.schedule.time.replace(/ /g, "").split("-")[0];
-  const endTime = component.schedule.time.replace(/ /g, "").split("-")[1];
+  const interval = parseMeetingTime(component.schedule.time);
+  if (!interval) return "";
+  const [startMinute, endMinute] = interval;
+  const componentDays = parseMeetingDays(component.schedule.days);
+  if (!componentDays.length) return "";
   const firstStartLocalTime = findPreciseEventLocalTime(
     component.schedule.startDate,
-    componentdaysArray,
-    startTime,
+    componentDays,
+    startMinute,
   );
   const firstEndLocalTime = findPreciseEventLocalTime(
     component.schedule.startDate,
-    componentdaysArray,
-    endTime,
+    componentDays,
+    endMinute,
   );
   return generateICSEvent(
     firstStartLocalTime,
     firstEndLocalTime,
     component.schedule.endDate,
-    componentdaysArray,
+    componentDays,
     courseCode + " " + component.type,
     component.instructor,
   );
