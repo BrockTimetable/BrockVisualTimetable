@@ -1,3 +1,8 @@
+import {
+  createMeetingDateReader,
+  visitRecurringGaps,
+} from "@/lib/generator/timetableGeneration/utils/recurringGaps";
+
 const DAY_NAMES = {
   M: "Monday",
   T: "Tuesday",
@@ -45,7 +50,25 @@ const formatTime = (minutes) => {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 };
 
-const componentMeetings = (course) => {
+export function describeMeeting({
+  startMinute,
+  endMinute,
+  courseCode,
+  type,
+  sectionId,
+  day,
+}) {
+  return {
+    courseCode,
+    type,
+    sectionId,
+    day,
+    start: formatTime(startMinute),
+    end: formatTime(endMinute),
+  };
+}
+
+const componentMeetings = (course, readDate) => {
   const components = [
     ...(course.mainComponents || []),
     course.secondaryComponents?.lab,
@@ -54,18 +77,17 @@ const componentMeetings = (course) => {
   ].filter(Boolean);
 
   return components.flatMap((component) => {
-    const [start, end] = String(component.schedule?.time || "")
+    const { time, days, startDate, endDate } = component.schedule || {};
+    const [startMinute, endMinute] = String(time || "")
       .replace(/\s/g, "")
       .split("-")
       .map(toMinutes);
-    if (
-      start == null ||
-      end == null ||
-      /[A-Z]/i.test(component.schedule?.time || "")
-    ) {
+    if (startMinute == null || endMinute == null || /[A-Z]/i.test(time || "")) {
       return [];
     }
-    return String(component.schedule?.days || "")
+    const startDay = readDate(startDate, -Infinity);
+    const endDay = readDate(endDate, Infinity);
+    return String(days || "")
       .replace(/\s/g, "")
       .split("")
       .filter((day) => DAY_CODES.includes(day))
@@ -74,8 +96,10 @@ const componentMeetings = (course) => {
         type: component.type,
         sectionId: component.id,
         day,
-        start,
-        end,
+        startMinute,
+        endMinute,
+        startDay,
+        endDay,
       }));
   });
 };
@@ -90,20 +114,16 @@ function calculateScheduleMetrics(timetable, getMeetings) {
 
   let largestGapMinutes = 0;
   let totalGapMinutes = 0;
-  byDay.forEach((dayMeetings) => {
-    dayMeetings.sort((a, b) => a.start - b.start);
-    for (let index = 1; index < dayMeetings.length; index += 1) {
-      const gap = Math.max(
-        0,
-        dayMeetings[index].start - dayMeetings[index - 1].end,
-      );
+  byDay.forEach((dayMeetings, day) => {
+    visitRecurringGaps(day, dayMeetings, (minutes) => {
+      const gap = Math.max(0, minutes);
       largestGapMinutes = Math.max(largestGapMinutes, gap);
       totalGapMinutes += gap;
-    }
+    });
   });
 
-  const starts = meetings.map((meeting) => meeting.start);
-  const ends = meetings.map((meeting) => meeting.end);
+  const starts = meetings.map((meeting) => meeting.startMinute);
+  const ends = meetings.map((meeting) => meeting.endMinute);
   return {
     meetings,
     daysOnCampus: byDay.size,
@@ -118,14 +138,15 @@ function calculateScheduleMetrics(timetable, getMeetings) {
 }
 
 export const getScheduleMetrics = (timetable) =>
-  calculateScheduleMetrics(timetable, componentMeetings);
+  createMetricsCalculator()(timetable);
 
 export function createMetricsCalculator() {
+  const readDate = createMeetingDateReader();
   const meetingsByCourse = new WeakMap();
   const getMeetings = (course) => {
     let meetings = meetingsByCourse.get(course);
     if (!meetings) {
-      meetings = componentMeetings(course);
+      meetings = componentMeetings(course, readDate);
       meetingsByCourse.set(course, meetings);
     }
     return meetings;
