@@ -73,14 +73,13 @@ export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
       markPinned: !preview,
     }),
   );
-  const missing = groups.some((group) => group.length === 0);
-  const packed = createPackedTimetables(missing ? [] : groups);
+  const canSearch =
+    (preview || groups.length > 0) && groups.every((group) => group.length > 0);
+  const packed = createPackedTimetables(canSearch ? groups : []);
   let processed = 0;
   let validCount = 0;
   let overridden = false;
-  if (missing) {
-    if (!preview) packed.add([]);
-  } else {
+  if (canSearch) {
     ({ processed, validCount, overridden } = visitTimetables(groups, {
       timeSlots,
       onValid: (_, indices) => packed.add(indices),
@@ -89,7 +88,7 @@ export function generatePacked({ courses, timeSlots, pins, sort, preview }) {
     }));
   }
   const data = packed.finish();
-  data.hasConflicts = !missing && validCount === 0 && data.length > 0;
+  data.hasConflicts = validCount === 0 && data.length > 0;
   let conflictInfo = null;
   if (data.hasConflicts) {
     const { involvedCourses, pairs, pinTargets } = buildConflictData(

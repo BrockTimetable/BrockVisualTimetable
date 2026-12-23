@@ -1,10 +1,31 @@
+import { getTorontoCalendarDate } from "../../calendarDate";
 import { parseMeetingDays, parseMeetingTime } from "./timeUtils";
 import { getBaseComponentId } from "./componentIDUtils";
 
-const dateRangesOverlap = (start1, end1, start2, end2) =>
-  start1 <= end2 && start2 <= end1;
+const weekdays = ["U", "M", "T", "W", "R", "F", "S"];
 const timesOverlap = (start1, end1, start2, end2) =>
   start1 < end2 && start2 < end1;
+
+function hasSharedOccurrence(first, second) {
+  const start = Math.max(first.startDate, second.startDate);
+  const end = Math.min(first.endDate, second.endDate);
+  if (!(start <= end)) return false;
+
+  const sharedDays = first.days.filter(
+    (day) => weekdays.includes(day) && second.days.includes(day),
+  );
+  if (sharedDays.length === 0) return false;
+
+  const firstDate = getTorontoCalendarDate(start);
+  const lastDate = getTorontoCalendarDate(end);
+  const firstWeekday = firstDate.getUTCDay();
+  return sharedDays.some((day) => {
+    const daysUntil = (weekdays.indexOf(day) - firstWeekday + 7) % 7;
+    const occurrence = new Date(firstDate);
+    occurrence.setUTCDate(occurrence.getUTCDate() + daysUntil);
+    return occurrence <= lastDate;
+  });
+}
 
 // Describes the meetings in one course combination, skipping
 // components without a concrete time (e.g. fully asynchronous/online sections).
@@ -60,17 +81,13 @@ export const componentsConflict = (comp1, comp2) =>
     comp1.endMinute,
     comp2.startMinute,
     comp2.endMinute,
-  ) &&
-  dateRangesOverlap(
-    comp1.startDate,
-    comp1.endDate,
-    comp2.startDate,
-    comp2.endDate,
-  ) &&
-  comp1.days.some((day) => comp2.days.includes(day));
+  ) && hasSharedOccurrence(comp1, comp2);
 
 // Collect cross-course overlaps for the fallback dialog and highlights.
-export const findTimetableConflicts = (allComponents) => {
+export const findTimetableConflicts = (
+  allComponents,
+  conflictsWith = componentsConflict,
+) => {
   const conflicts = [];
 
   for (let i = 0; i < allComponents.length; i++) {
@@ -80,7 +97,7 @@ export const findTimetableConflicts = (allComponents) => {
       // Components of the same course are expected to be scheduled together and
       // are not treated as user-facing conflicts.
       if (comp1.courseCode === comp2.courseCode) continue;
-      if (componentsConflict(comp1, comp2)) {
+      if (conflictsWith(comp1, comp2)) {
         conflicts.push({ a: comp1, b: comp2 });
       }
     }

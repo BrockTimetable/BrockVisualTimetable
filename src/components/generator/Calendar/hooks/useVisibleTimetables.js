@@ -4,7 +4,7 @@ import { getVisibleTimetables } from "../utils/calendarViewUtils";
 
 export function useVisibleTimetables(timetables, range) {
   const immediate = useMemo(() => {
-    if (!range) return timetables;
+    if (!range || timetables.length === 0) return timetables;
     return Array.isArray(timetables)
       ? getVisibleTimetables(timetables, range)
       : null;

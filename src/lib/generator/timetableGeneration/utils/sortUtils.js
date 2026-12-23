@@ -1,5 +1,10 @@
 import { parseMeetingDays } from "./timeUtils";
 import { describeMeetingsWithDays } from "./validateUtils";
+import {
+  createMeetingDateReader,
+  meetingWeekRange,
+  visitRecurringGaps,
+} from "./recurringGaps";
 
 function getClassDays(course, readDays) {
   const components = [
@@ -16,11 +21,20 @@ function getClassDays(course, readDays) {
 function calculateDayGap(slots) {
   if (slots.length < 2) return 0;
 
+  const { firstWeek, lastWeek } = slots[0];
   let firstStart = Infinity;
   let lastStart = -Infinity;
   let lastEnd = 0;
   let occupiedMinutes = 0;
-  for (const { startMinute, endMinute } of slots) {
+  for (const slot of slots) {
+    if (slot.firstWeek !== firstWeek || slot.lastWeek !== lastWeek) {
+      let minutes = 0;
+      visitRecurringGaps(slots, (gap) => {
+        minutes += gap;
+      });
+      return minutes;
+    }
+    const { startMinute, endMinute } = slot;
     firstStart = Math.min(firstStart, startMinute);
     if (startMinute >= lastStart) {
       lastStart = startMinute;
@@ -55,8 +69,7 @@ function calculateWaitingTime(daySlots) {
 
 export function createTimetableScorer(
   sortOption,
-  readDays = parseMeetingDays,
-  readTime,
+  { readDays = parseMeetingDays, readTime, legacyRanking = false } = {},
 ) {
   const rankWaiting = sortOption === "sortByWaitingTime";
   if (!rankWaiting && sortOption !== "minimizeClassDays") return null;
@@ -64,15 +77,30 @@ export function createTimetableScorer(
   const courseScores = new WeakMap();
   const days = new Set();
   const daySlots = new Map();
+  const readDate = createMeetingDateReader();
   function getCourseScore(course) {
     let score = courseScores.get(course);
     if (!score) {
-      score = {
-        days: getClassDays(course, readDays),
-        meetings: rankWaiting
-          ? describeMeetingsWithDays(course, readDays, readTime)
-          : [],
-      };
+      const meetings = rankWaiting
+        ? describeMeetingsWithDays(course, readDays, readTime)
+        : [];
+      const slots = [];
+      for (const meeting of meetings) {
+        const { startMinute, endMinute } = meeting;
+        const startDay = legacyRanking
+          ? -Infinity
+          : readDate(meeting.startDate, -Infinity);
+        const endDay = legacyRanking
+          ? Infinity
+          : readDate(meeting.endDate, Infinity);
+        for (const day of meeting.days) {
+          const [firstWeek, lastWeek] = meetingWeekRange(day, startDay, endDay);
+          if (firstWeek <= lastWeek) {
+            slots.push({ day, startMinute, endMinute, firstWeek, lastWeek });
+          }
+        }
+      }
+      score = { days: getClassDays(course, readDays), slots };
       courseScores.set(course, score);
     }
     return score;
@@ -83,15 +111,13 @@ export function createTimetableScorer(
     for (const course of courses) {
       const score = getCourseScore(course);
       for (const day of score.days) days.add(day);
-      for (const meeting of score.meetings) {
-        for (const day of meeting.days) {
-          let slots = daySlots.get(day);
-          if (!slots) {
-            slots = [];
-            daySlots.set(day, slots);
-          }
-          slots.push(meeting);
+      for (const slot of score.slots) {
+        let slots = daySlots.get(slot.day);
+        if (!slots) {
+          slots = [];
+          daySlots.set(slot.day, slots);
         }
+        slots.push(slot);
       }
     }
     return {
@@ -101,8 +127,8 @@ export function createTimetableScorer(
   };
 }
 
-export function sortTimetables(timetables, sortOption, readDays, readTime) {
-  const score = createTimetableScorer(sortOption, readDays, readTime);
+export function sortTimetables(timetables, sortOption, options) {
+  const score = createTimetableScorer(sortOption, options);
   if (!score) return timetables;
   const ranked = timetables.map((timetable) => ({
     timetable,

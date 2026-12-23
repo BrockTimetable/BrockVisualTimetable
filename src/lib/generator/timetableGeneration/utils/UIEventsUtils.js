@@ -3,7 +3,7 @@ import eventBus from "@/lib/eventBus";
 export const emitNoValidTimetablesFound = () => {
   eventBus.emit("snackbar", {
     message:
-      "No valid timetables could be generated. Courses may always overlap!",
+      "No valid timetables could be generated. Check the selected courses and pinned sections.",
     variant: "error",
   });
 };

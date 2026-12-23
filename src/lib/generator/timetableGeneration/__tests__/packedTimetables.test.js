@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import eventBus from "@/lib/eventBus";
 import { getCourseData } from "@/lib/generator/courseData";
 import { getTimeSlots } from "@/lib/generator/timeSlots";
 import { getPinnedComponents } from "@/lib/generator/pinnedComponents";
@@ -8,15 +9,22 @@ import {
   rankScheduleOptions,
 } from "@/lib/webmcp/scheduleOptions";
 import { loadScenario, runScenario, workloads } from "../__eval__/runScenario";
+import { course, section } from "../__eval__/catalogs";
 import { createPackedTimetables, timetableAt } from "../packedTimetables";
 import {
   findPackedSelection,
   generatePacked,
   queryPacked,
+  runWorkerOperation,
 } from "../workerOperations";
 import { resolveLegacyLinkSelection } from "../legacyLinkSelection";
 import { timetableSelectionKey } from "@/lib/urlState/timetableSelection";
-import { requestWorker } from "../timetableWorkerClient";
+import {
+  getWorkerGenerationPerformance,
+  requestTimetablePreview,
+  requestTimetables,
+  requestWorker,
+} from "../timetableWorkerClient";
 
 function generateBoth(id, sort) {
   const workload = workloads.find((entry) => entry.id === id);
@@ -35,6 +43,96 @@ function generateBoth(id, sort) {
 }
 
 describe("worker timetable results", () => {
+  it.each(["worker", "synchronous"])(
+    "reports an unavailable pinned duration as zero schedules in the %s path",
+    async (mode) => {
+      const first = course("TEST1P01", [section("1001", { duration: "2" })]);
+      const scenario = { courses: [first], pins: ["TEST1P01 DURATION 3"] };
+      const emit = vi.spyOn(eventBus, "emit");
+      const notices = () =>
+        emit.mock.calls.filter(([event]) => event === "snackbar");
+      vi.stubGlobal(
+        "Worker",
+        mode === "worker"
+          ? class {
+              postMessage({ operation, payload }) {
+                queueMicrotask(() => {
+                  const [result] = runWorkerOperation(operation, payload);
+                  this.onmessage({ data: { result } });
+                });
+              }
+              terminate() {}
+            }
+          : undefined,
+      );
+      try {
+        loadScenario(scenario);
+        const publish = vi.fn();
+        const results = await requestTimetables("default", publish);
+        expect({
+          length: results.length,
+          first: results.at(0),
+          validCount: getWorkerGenerationPerformance().validTimetablesFound,
+          notices: notices().length,
+        }).toEqual({ length: 0, first: undefined, validCount: 0, notices: 1 });
+        expect(emit).toHaveBeenCalledWith(
+          "snackbar",
+          expect.objectContaining({
+            message: expect.stringContaining(
+              "No valid timetables could be generated",
+            ),
+            variant: "error",
+          }),
+        );
+        expect(publish).toHaveBeenCalledWith(results);
+        expect(
+          emit.mock.calls.filter(([event]) => event === "conflict"),
+        ).toEqual([["conflict", null]]);
+
+        emit.mockClear();
+        const preview = await requestTimetablePreview([], []);
+        expect(preview.timetables).toHaveLength(0);
+        expect(preview.overridden).toBe(false);
+        expect(emit).not.toHaveBeenCalled();
+
+        const restoring = await requestTimetables("default", undefined, {
+          notifyNoResults: false,
+        });
+        expect(restoring).toHaveLength(0);
+        expect(notices()).toHaveLength(0);
+
+        loadScenario({});
+        expect(await requestTimetables("default")).toHaveLength(0);
+        expect(notices()).toHaveLength(0);
+
+        loadScenario({ courses: [first] });
+        expect((await requestTimetables("default")).at(0).courses).toHaveLength(
+          1,
+        );
+        expect(getWorkerGenerationPerformance().validTimetablesFound).toBe(1);
+        expect(notices()).toHaveLength(0);
+
+        loadScenario({
+          courses: [first, course("TEST1P02", [section("2001")])],
+        });
+        const fallback = await requestTimetables("default");
+        expect(fallback).toHaveLength(1);
+        expect(fallback.at(0).hasConflicts).toBe(true);
+        expect(emit).toHaveBeenCalledWith(
+          "conflict",
+          expect.objectContaining({
+            pinTargets: ["TEST1P01 MAIN 1001", "TEST1P02 MAIN 2001"],
+          }),
+        );
+        expect(notices()).toHaveLength(0);
+      } finally {
+        vi.unstubAllGlobals();
+        emit.mockRestore();
+        loadScenario({});
+      }
+    },
+  );
+
   it("restores an older Biology link to the sections at its deployed rank", () => {
     const workload = workloads.find(
       ({ id }) => id === "brock-biological-sciences-winter-2027",

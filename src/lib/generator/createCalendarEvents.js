@@ -1,5 +1,6 @@
 let timeBlockEvents = [];
 import { updateExportData } from "./ExportCal";
+import { getTorontoCalendarDate } from "./calendarDate";
 import {
   formatMeetingClock,
   parseMeetingTime,
@@ -124,15 +125,19 @@ export const getDaysOfWeek = (days) => {
 };
 
 const formatDate = (timestamp, isEndDate) => {
-  const date = new Date(timestamp * 1000);
-  // Always add one day to end dates to make them inclusive
-  if (isEndDate) {
-    date.setDate(date.getDate() + 1);
+  if (
+    timestamp == null ||
+    timestamp === "" ||
+    !Number.isFinite(Number(timestamp))
+  ) {
+    return undefined;
   }
-  const year = date.getFullYear();
-  const month = ("0" + (date.getMonth() + 1)).slice(-2);
-  const day = ("0" + date.getDate()).slice(-2);
-  return `${year}-${month}-${day}`;
+  const date = getTorontoCalendarDate(timestamp);
+  // FullCalendar uses an exclusive end. Include the last Toronto calendar day.
+  if (isEndDate) {
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return date.toISOString().slice(0, 10);
 };
 
 export const getTimeBlockEvents = () => {

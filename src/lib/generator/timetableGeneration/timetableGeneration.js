@@ -24,7 +24,10 @@ let performanceMetrics = {
   validTimetablesFound: 0,
 };
 
-export const generateTimetables = (sortOption) => {
+export const generateTimetables = (
+  sortOption,
+  { notifyNoResults = true } = {},
+) => {
   clearOverriddenFlag();
   previousSortOption = sortTimetableIndexReset(sortOption, previousSortOption);
   performanceMetrics = {
@@ -42,6 +45,11 @@ export const generateTimetables = (sortOption) => {
   performanceMetrics.generationStartTime = performance.now();
 
   try {
+    if (courses.length === 0) {
+      clearConflictFlag();
+      return;
+    }
+
     const allCourseCombinations = courses.map((course) =>
       generateSingleCourseCombinations(course),
     );
@@ -49,8 +57,8 @@ export const generateTimetables = (sortOption) => {
     if (
       allCourseCombinations.some((combinations) => combinations.length === 0)
     ) {
-      validTimetables.push({ courses: [] });
       clearConflictFlag();
+      if (notifyNoResults) emitNoValidTimetablesFound();
       return;
     }
 
@@ -67,8 +75,9 @@ export const generateTimetables = (sortOption) => {
       validTimetables = fallback.timetables;
       emitTimetableConflict(fallback.conflictInfo);
     } else {
-      if (validTimetables.length === 0) emitNoValidTimetablesFound();
       clearConflictFlag();
+      if (notifyNoResults && validTimetables.length === 0)
+        emitNoValidTimetablesFound();
     }
   } finally {
     performanceMetrics.generationEndTime = performance.now();

@@ -4,6 +4,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createServer } from "vite";
+import { getTorontoCalendarDate } from "../src/lib/generator/calendarDate.js";
 
 const project = fileURLToPath(
   new URL("../verification/timetable/", import.meta.url),
@@ -37,8 +38,23 @@ function rawOption(course) {
         time: schedule.time ?? "",
         startDate: String(schedule.startDate ?? ""),
         endDate: String(schedule.endDate ?? ""),
+        startDay: calendarDay(schedule.startDate),
+        endDay: calendarDay(schedule.endDate),
       })),
   };
+}
+
+// Intl resolves the Toronto time zone at the JSON boundary. Lean receives
+// Unix day numbers and independently checks for an occurrence.
+function calendarDay(timestamp) {
+  if (
+    timestamp == null ||
+    timestamp === "" ||
+    !Number.isFinite(Number(timestamp))
+  ) {
+    return null;
+  }
+  return getTorontoCalendarDate(timestamp).getTime() / (24 * 60 * 60 * 1000);
 }
 
 function runReference(groups, includeFallback, id) {

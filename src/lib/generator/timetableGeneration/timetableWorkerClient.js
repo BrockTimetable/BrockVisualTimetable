@@ -208,9 +208,13 @@ export function cancelTimetableGeneration() {
   eventBus.emit("timetableGenerationPending", false);
 }
 
-export async function requestTimetables(sort, publish) {
+export async function requestTimetables(
+  sort,
+  publish,
+  { notifyNoResults = true } = {},
+) {
   if (typeof Worker === "undefined") {
-    generateTimetables(sort);
+    generateTimetables(sort, { notifyNoResults });
     const results = getValidTimetables();
     publish?.(results);
     return results;
@@ -220,12 +224,13 @@ export async function requestTimetables(sort, publish) {
   const controller = new AbortController();
   activeGeneration = controller;
   const start = performance.now();
+  const courses = Object.values(getCourseData());
   eventBus.emit("timetableGenerationPending", true);
   try {
     const result = await requestWorker(
       "generate",
       {
-        courses: Object.values(getCourseData()),
+        courses,
         timeSlots: getTimeSlots(),
         pins: getPinnedComponents(),
         sort,
@@ -245,8 +250,9 @@ export async function requestTimetables(sort, publish) {
     if (result.overridden) emitTimetableOverridden();
     if (result.conflictInfo) emitTimetableConflict(result.conflictInfo);
     else {
-      if (!results.length) emitNoValidTimetablesFound();
       clearConflictFlag();
+      if (notifyNoResults && courses.length > 0 && results.length === 0)
+        emitNoValidTimetablesFound();
     }
     publish?.(results);
     return results;

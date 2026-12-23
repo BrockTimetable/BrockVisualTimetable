@@ -1,16 +1,13 @@
 import { trackCalendarExportCompleted } from "@/lib/metrics";
 import {
+  getTorontoCalendarDate,
+  TORONTO_TIME_ZONE as ICS_TIMEZONE,
+} from "./calendarDate";
+import {
   parseMeetingDays,
   parseMeetingTime,
 } from "./timetableGeneration/utils/timeUtils";
 
-const ICS_TIMEZONE = "America/Toronto";
-const calendarDateFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: ICS_TIMEZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 let cachedTimetableData;
 export function exportCal({ durationCount } = {}) {
   const blob = new Blob([generateICSFileData()], { type: "text/calendar" });
@@ -65,16 +62,6 @@ function generateICSFileData() {
   }
   ICSData = ICSData + "END:VCALENDAR";
   return ICSData;
-}
-
-// Use UTC for date arithmetic on Toronto wall-clock values. The result is
-// intentionally written without a Z suffix because the event carries a TZID.
-function getTorontoCalendarDate(timestamp) {
-  const parts = calendarDateFormatter.formatToParts(new Date(timestamp * 1000));
-  const { year, month, day } = Object.fromEntries(
-    parts.map(({ type, value }) => [type, Number(value)]),
-  );
-  return new Date(Date.UTC(year, month - 1, day));
 }
 
 function findPreciseEventLocalTime(baseTimestamp, daysArray, minutes) {
