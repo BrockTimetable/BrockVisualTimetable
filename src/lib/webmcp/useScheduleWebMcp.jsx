@@ -617,10 +617,11 @@ export function useScheduleWebMcp({
             const { cleanCourseCode, duration } = parseCourseLabel(label);
             return `${cleanCourseCode} DURATION ${duration}`;
           });
-          const [source, currentRanked] = await Promise.all([
-            requestTimetablePreview(loaded, durationPins),
-            queryCurrent(previewPreferences),
-          ]);
+          const [{ timetables: source, overridden }, currentRanked] =
+            await Promise.all([
+              requestTimetablePreview(loaded, durationPins),
+              queryCurrent(previewPreferences),
+            ]);
           const range = calendarViewRange();
           const previewId = (index) => `preview:${index}`;
           const [ranked, clashFree] = await Promise.all([
@@ -639,6 +640,7 @@ export function useScheduleWebMcp({
               ).at(0);
           return {
             previewOnly: true,
+            timeBlocksOverridden: overridden,
             previewCourses: labels,
             currentOptions: currentRanked.length,
             generatedCombinations: source.length,

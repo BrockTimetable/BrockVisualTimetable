@@ -113,8 +113,9 @@ async function main() {
       { getCourseData },
       { getPinnedComponents },
       { getTimeSlots },
-      { generateSingleCourseCombinations },
-      { searchTimetables },
+      { combinationBlockCost, generateSingleCourseCombinations },
+      { conflictFallbackOptions, hasInternalConflict, searchTimetables },
+      { describeCourseMeetings },
     ] = await Promise.all([
       load(`${generation}__eval__/runScenario.js`),
       load(`${generator}courseData.js`),
@@ -122,6 +123,7 @@ async function main() {
       load(`${generator}timeSlots.js`),
       load(`${generation}utils/combinationUtils.js`),
       load(`${generation}utils/searchUtils.js`),
+      load(`${generation}utils/validateUtils.js`),
     ]);
 
     for (const id of values.case ?? []) {
@@ -142,12 +144,11 @@ async function main() {
       ];
       const options = {
         pinnedComponents: [...getPinnedComponents(), ...(preview?.pins ?? [])],
-        emitOverride: false,
         markPinned: false,
       };
       const timeSlots = getTimeSlots();
       const groups = courses.map((course) =>
-        generateSingleCourseCombinations(course, timeSlots, options),
+        generateSingleCourseCombinations(course, options),
       );
       const includeFallback = !preview;
       const indices = new WeakMap();
@@ -155,22 +156,64 @@ async function main() {
         group.forEach((course, index) => indices.set(course, index));
       }
 
-      const expected = runReference(groups, includeFallback, workload.id);
-      const actual = searchTimetables(groups, { includeFallback });
+      const costs = groups.map((group) =>
+        group.map((course) => combinationBlockCost(course, timeSlots)),
+      );
+      const expected = runReference(groups, false, workload.id);
+      let minimumCost = Infinity;
+      const valid = [];
+      for (const row of expected.valid) {
+        const cost = row.reduce(
+          (total, choice, column) => total + costs[column][choice],
+          0,
+        );
+        if (cost > minimumCost) continue;
+        if (cost < minimumCost) {
+          minimumCost = cost;
+          valid.length = 0;
+        }
+        valid.push(row);
+      }
+      let fallback = [];
+      if (includeFallback && !valid.length) {
+        const candidates = groups.map((group, column) =>
+          conflictFallbackOptions(
+            group
+              .map((course, index) => ({
+                course,
+                index,
+                cost: costs[column][index],
+              }))
+              .filter(
+                ({ course }) =>
+                  !hasInternalConflict(describeCourseMeetings(course)),
+              ),
+          ),
+        );
+        const result = runReference(
+          candidates.map((group) => group.map(({ course }) => course)),
+          true,
+          workload.id,
+        );
+        fallback = result.fallback.map((row) =>
+          row.map((choice, column) => candidates[column][choice].index),
+        );
+      }
+      const actual = searchTimetables(groups, { includeFallback, timeSlots });
       compareSchedules(
-        expected.valid,
+        valid,
         actual.timetables,
         indices,
         `${workload.id} valid`,
       );
       compareSchedules(
-        expected.fallback,
+        fallback,
         actual.fallback?.timetables ?? [],
         indices,
         `${workload.id} fallback`,
       );
       console.log(
-        `${workload.id}: ${expected.valid.length} valid, ${expected.fallback.length} fallback`,
+        `${workload.id}: ${valid.length} valid, ${fallback.length} fallback`,
       );
     }
     console.log(

@@ -2,6 +2,7 @@ import { generateSingleCourseCombinations } from "./utils/combinationUtils";
 import {
   emitNoValidTimetablesFound,
   emitTimetableConflict,
+  emitTimetableOverridden,
   clearConflictFlag,
   clearOverriddenFlag,
   sortTimetableIndexReset,
@@ -50,7 +51,7 @@ export const generateTimetables = (
     }
 
     const allCourseCombinations = courses.map((course) =>
-      generateSingleCourseCombinations(course, timeSlots),
+      generateSingleCourseCombinations(course),
     );
 
     if (
@@ -61,13 +62,14 @@ export const generateTimetables = (
       return;
     }
 
-    const { timetables, fallback, processed } = searchTimetables(
+    const { timetables, fallback, processed, overridden } = searchTimetables(
       allCourseCombinations,
-      { includeFallback: true },
+      { includeFallback: true, timeSlots },
     );
     performanceMetrics.totalCombinationsProcessed = processed;
     performanceMetrics.validTimetablesFound = timetables.length;
     validTimetables = sortTimetables(timetables, sortOption);
+    if (overridden) emitTimetableOverridden();
 
     if (fallback) {
       validTimetables = fallback.timetables;
@@ -90,18 +92,20 @@ export const previewTimetables = (additionalCourses, additionalPins = []) => {
   const courses = [...Object.values(getCourseData()), ...additionalCourses];
   const options = {
     pinnedComponents: [...getPinnedComponents(), ...additionalPins],
-    emitOverride: false,
     markPinned: false,
   };
   const combinations = courses.map((course) =>
-    generateSingleCourseCombinations(course, getTimeSlots(), options),
+    generateSingleCourseCombinations(course, options),
   );
   if (
     combinations.some((courseCombinations) => courseCombinations.length === 0)
   )
-    return [];
+    return { timetables: [], overridden: false };
 
-  return searchTimetables(combinations).timetables;
+  const { timetables, overridden } = searchTimetables(combinations, {
+    timeSlots: getTimeSlots(),
+  });
+  return { timetables, overridden };
 };
 
 export const getGenerationPerformance = () => {

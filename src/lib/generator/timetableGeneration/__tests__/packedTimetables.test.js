@@ -90,7 +90,9 @@ describe("worker timetable results", () => {
         ).toEqual([["conflict", null]]);
 
         emit.mockClear();
-        expect(await requestTimetablePreview([], [])).toHaveLength(0);
+        const preview = await requestTimetablePreview([], []);
+        expect(preview.timetables).toHaveLength(0);
+        expect(preview.overridden).toBe(false);
         expect(emit).not.toHaveBeenCalled();
 
         const restoring = await requestTimetables("default", undefined, {

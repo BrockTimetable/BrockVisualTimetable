@@ -383,7 +383,7 @@ describe("timetable correctness evaluation", () => {
     try {
       expect(
         validSchedules(
-          previewTimetables(additionalCourses, ["SECOND MAIN 2002"]),
+          previewTimetables(additionalCourses, ["SECOND MAIN 2002"]).timetables,
         ),
       ).toEqual(["1001/2002"]);
       expect(getValidTimetables()).toBe(originalResults);
