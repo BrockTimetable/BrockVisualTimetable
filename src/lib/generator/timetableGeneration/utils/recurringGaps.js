@@ -32,46 +32,56 @@ export function createMeetingDateReader() {
   };
 }
 
+// Unix day zero was a Thursday. Project inclusive Toronto dates onto the
+// weeks containing the specified weekday.
+export function meetingWeekRange(day, startDay, endDay) {
+  const weekday = "UMTWRFS".indexOf(day) - 4;
+  return [
+    Math.ceil((startDay - weekday) / 7),
+    Math.floor((endDay - weekday) / 7),
+  ];
+}
+
 // Count each adjacent pair once per weekday, even if it recurs for many weeks.
 // The active meetings only change on the first week of a range or the week
 // after its last occurrence.
-export function visitRecurringGaps(day, slots, visit) {
+export function visitRecurringGaps(slots, visit) {
   if (slots.length < 2) return;
+  if (slots.length === 2) {
+    const [a, b] = slots;
+    if (a.firstWeek <= b.lastWeek && b.firstWeek <= a.lastWeek) {
+      visit(
+        a.startMinute <= b.startMinute
+          ? b.startMinute - a.endMinute
+          : a.startMinute - b.endMinute,
+      );
+    }
+    return;
+  }
   slots.sort((a, b) => a.startMinute - b.startMinute);
-
-  // Unix day zero was a Thursday. Convert inclusive Toronto dates to the
-  // first and last week containing this particular weekday.
-  const weekday = "UMTWRFS".indexOf(day) - 4;
-  const { startDay, endDay } = slots[0];
+  const { firstWeek, lastWeek } = slots[0];
   if (
-    slots.every((slot) => slot.startDay === startDay && slot.endDay === endDay)
+    slots.every(
+      (slot) => slot.firstWeek === firstWeek && slot.lastWeek === lastWeek,
+    )
   ) {
-    const firstWeek = Math.ceil((startDay - weekday) / 7);
-    const lastWeek = Math.floor((endDay - weekday) / 7);
-    if (firstWeek <= lastWeek) {
-      for (let i = 1; i < slots.length; i++) {
-        visit(slots[i].startMinute - slots[i - 1].endMinute);
-      }
+    for (let i = 1; i < slots.length; i++) {
+      visit(slots[i].startMinute - slots[i - 1].endMinute);
     }
     return;
   }
 
-  const ranges = slots.map(({ startDay, endDay }) => [
-    Math.ceil((startDay - weekday) / 7),
-    Math.floor((endDay - weekday) / 7),
-  ]);
   const boundaries = new Set();
-  for (const [first, last] of ranges) {
-    if (first > last) continue;
-    boundaries.add(first);
-    if (Number.isFinite(last)) boundaries.add(last + 1);
+  for (const { firstWeek, lastWeek } of slots) {
+    boundaries.add(firstWeek);
+    if (Number.isFinite(lastWeek)) boundaries.add(lastWeek + 1);
   }
   const seen = new Set();
   for (const week of boundaries) {
     let previous = -1;
     for (let i = 0; i < slots.length; i++) {
-      const [first, last] = ranges[i];
-      if (week < first || week > last) continue;
+      const { firstWeek, lastWeek } = slots[i];
+      if (week < firstWeek || week > lastWeek) continue;
       if (previous >= 0) {
         const pair = previous * slots.length + i;
         if (!seen.has(pair)) {

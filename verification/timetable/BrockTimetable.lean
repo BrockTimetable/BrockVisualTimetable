@@ -157,26 +157,32 @@ def crossConflictCount : Timetable → Nat
         total + (first.meetings.foldl (init := 0) fun count meeting =>
           count + (other.meetings.filter (overlaps meeting)).length))
 
+/-- Keep each group's original order while removing options with internal clashes. -/
+def internallyCompatibleCatalog (catalog : Catalog) : Catalog :=
+  catalog.map fun group => group.filter fun option => noInternalClashes option.meetings
+
 private def positiveSelections (catalog : Catalog) : List Timetable :=
-  (allSelections catalog).filter fun timetable => decide (0 < crossConflictCount timetable)
+  (allSelections (internallyCompatibleCatalog catalog)).filter fun timetable =>
+    decide (0 < crossConflictCount timetable)
 
 private theorem mem_positiveSelections_iff (catalog : Catalog) (timetable : Timetable) :
     timetable ∈ positiveSelections catalog ↔
-      Selects catalog timetable ∧ 0 < crossConflictCount timetable := by
+      Selects (internallyCompatibleCatalog catalog) timetable ∧
+        0 < crossConflictCount timetable := by
   simp [positiveSelections, List.mem_filter, mem_allSelections_iff]
 
-/-- All ties at the lowest positive cross-course clash count. Call after an empty valid search. -/
+/-- All internally compatible ties at the lowest positive cross-course clash count. -/
 def leastConflicting (catalog : Catalog) : List Timetable :=
   let candidates := positiveSelections catalog
   match (candidates.map crossConflictCount).min? with
   | none => []
   | some minimum => candidates.filter fun timetable => crossConflictCount timetable == minimum
 
-/-- Fallback includes every eligible positive-score tie at the global minimum. -/
+/-- Fallback includes every internally compatible positive-score tie at the global minimum. -/
 theorem mem_leastConflicting_iff (catalog : Catalog) (timetable : Timetable) :
     timetable ∈ leastConflicting catalog ↔
-      Selects catalog timetable ∧ 0 < crossConflictCount timetable ∧
-      ∀ other, Selects catalog other → 0 < crossConflictCount other →
+      Selects (internallyCompatibleCatalog catalog) timetable ∧ 0 < crossConflictCount timetable ∧
+      ∀ other, Selects (internallyCompatibleCatalog catalog) other → 0 < crossConflictCount other →
         crossConflictCount timetable ≤ crossConflictCount other := by
   unfold leastConflicting
   dsimp only

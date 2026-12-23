@@ -1,7 +1,12 @@
 import {
   createMeetingDateReader,
+  meetingWeekRange,
   visitRecurringGaps,
 } from "@/lib/generator/timetableGeneration/utils/recurringGaps";
+import {
+  formatMeetingClock,
+  parseMeetingTime,
+} from "@/lib/generator/timetableGeneration/utils/timeUtils";
 
 const DAY_NAMES = {
   M: "Monday",
@@ -44,12 +49,6 @@ const toMinutes = (value) => {
   return null;
 };
 
-const formatTime = (minutes) => {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-};
-
 export function describeMeeting({
   startMinute,
   endMinute,
@@ -63,8 +62,8 @@ export function describeMeeting({
     type,
     sectionId,
     day,
-    start: formatTime(startMinute),
-    end: formatTime(endMinute),
+    start: formatMeetingClock(startMinute),
+    end: formatMeetingClock(endMinute),
   };
 }
 
@@ -78,29 +77,34 @@ const componentMeetings = (course, readDate) => {
 
   return components.flatMap((component) => {
     const { time, days, startDate, endDate } = component.schedule || {};
-    const [startMinute, endMinute] = String(time || "")
-      .replace(/\s/g, "")
-      .split("-")
-      .map(toMinutes);
-    if (startMinute == null || endMinute == null || /[A-Z]/i.test(time || "")) {
-      return [];
-    }
+    const interval = parseMeetingTime(time);
+    if (!interval && /[A-Z]/i.test(time || "")) return [];
+    const [startMinute, endMinute] =
+      interval ??
+      String(time || "")
+        .replace(/\s/g, "")
+        .split("-")
+        .map(toMinutes);
+    if (startMinute == null || endMinute == null) return [];
     const startDay = readDate(startDate, -Infinity);
     const endDay = readDate(endDate, Infinity);
     return String(days || "")
       .replace(/\s/g, "")
       .split("")
       .filter((day) => DAY_CODES.includes(day))
-      .map((day) => ({
-        courseCode: course.courseCode,
-        type: component.type,
-        sectionId: component.id,
-        day,
-        startMinute,
-        endMinute,
-        startDay,
-        endDay,
-      }));
+      .map((day) => {
+        const [firstWeek, lastWeek] = meetingWeekRange(day, startDay, endDay);
+        return {
+          courseCode: course.courseCode,
+          type: component.type,
+          sectionId: component.id,
+          day,
+          startMinute,
+          endMinute,
+          firstWeek,
+          lastWeek,
+        };
+      });
   });
 };
 
@@ -114,8 +118,11 @@ function calculateScheduleMetrics(timetable, getMeetings) {
 
   let largestGapMinutes = 0;
   let totalGapMinutes = 0;
-  byDay.forEach((dayMeetings, day) => {
-    visitRecurringGaps(day, dayMeetings, (minutes) => {
+  byDay.forEach((dayMeetings) => {
+    const recurring = dayMeetings.filter(
+      ({ firstWeek, lastWeek }) => firstWeek <= lastWeek,
+    );
+    visitRecurringGaps(recurring, (minutes) => {
       const gap = Math.max(0, minutes);
       largestGapMinutes = Math.max(largestGapMinutes, gap);
       totalGapMinutes += gap;
@@ -231,13 +238,15 @@ export const describeOption = (id, timetable, preferences, cachedMetrics) => {
     courseCount: timetable?.courses?.length || 0,
     daysOnCampus: metrics.daysOnCampus,
     earliestStart:
-      metrics.earliestStart === null ? null : formatTime(metrics.earliestStart),
+      metrics.earliestStart === null
+        ? null
+        : formatMeetingClock(metrics.earliestStart),
     latestEnd:
-      metrics.latestEnd === null ? null : formatTime(metrics.latestEnd),
+      metrics.latestEnd === null ? null : formatMeetingClock(metrics.latestEnd),
     largestGapMinutes: metrics.largestGapMinutes,
     totalGapMinutes: metrics.totalGapMinutes,
     days: metrics.days,
-    summary: `${dayNames}; ${metrics.earliestStart === null ? "no timed meetings" : `${formatTime(metrics.earliestStart)}–${formatTime(metrics.latestEnd)}`}`,
+    summary: `${dayNames}; ${metrics.earliestStart === null ? "no timed meetings" : `${formatMeetingClock(metrics.earliestStart)}–${formatMeetingClock(metrics.latestEnd)}`}`,
   };
 };
 
@@ -298,8 +307,8 @@ export const normalizeUnavailableBlocks = (blocks) =>
         id: `agent-${Date.now()}-${blockIndex}-${dayIndex}-${day}`,
         title: String(block.label || "Unavailable"),
         daysOfWeek: day,
-        startTime: formatTime(start),
-        endTime: formatTime(end),
+        startTime: formatMeetingClock(start),
+        endTime: formatMeetingClock(end),
         startRecur: "1970-01-01",
         endRecur: "9999-12-31",
       }));

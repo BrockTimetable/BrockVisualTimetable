@@ -9,21 +9,18 @@ import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  formatMeetingClock,
+  parseMeetingTime,
+} from "@/lib/generator/timetableGeneration/utils/timeUtils";
 import { useIsMobile } from "@/lib/utils/screenSizeUtils";
 
 // "COSC1P02" -> "COSC 1P02"
 const formatCourseCode = (code) =>
   /^[A-Z]{4}\d/.test(code) ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
 
-// "1100-1230" -> "11:00 - 12:30"
 const formatTime = (time) =>
-  time
-    .split("-")
-    .map((part) => {
-      const t = part.trim().padStart(4, "0");
-      return `${t.slice(0, 2)}:${t.slice(2, 4)}`;
-    })
-    .join(" - ");
+  parseMeetingTime(time)?.map(formatMeetingClock).join(" - ") ?? time;
 
 const formatComponent = (component) =>
   `${formatCourseCode(component.courseCode)} ${component.type} (${component.days.join(

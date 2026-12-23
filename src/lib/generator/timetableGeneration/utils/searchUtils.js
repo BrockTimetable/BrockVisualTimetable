@@ -33,16 +33,16 @@ export function visitTimetables(
   { onValid, onFallback, resetFallback },
 ) {
   const groups = courseCombinations.map((options) =>
-    options.map((course, index) => ({
-      course,
-      index,
-      meetings: describeCourseMeetings(course),
-      conflicts: new Map(),
-    })),
+    options
+      .map((course, index) => ({
+        course,
+        index,
+        meetings: describeCourseMeetings(course),
+        conflicts: new Map(),
+      }))
+      .filter(({ meetings }) => !hasInternalConflict(meetings)),
   );
-  const validGroups = groups.map((options) =>
-    options.filter(({ meetings }) => !hasInternalConflict(meetings)),
-  );
+  if (groups.some((options) => options.length === 0)) return 0;
   const picked = new Array(groups.length);
   const courses = new Array(groups.length);
   const indices = new Array(groups.length);
@@ -64,7 +64,7 @@ export function visitTimetables(
       return;
     }
 
-    for (const option of validGroups[depth]) {
+    for (const option of groups[depth]) {
       if (crossesEarlierCourse(option, depth)) continue;
       picked[depth] = option;
       courses[depth] = option.course;
@@ -78,8 +78,7 @@ export function visitTimetables(
   function findFallback(depth, conflicts) {
     if (depth === groups.length) {
       processed++;
-      // The fallback highlights cross-course clashes. Internal clashes alone
-      // provide no conflicts for its dialog to report.
+      // The fallback dialog requires at least one reportable cross-course clash.
       if (conflicts === 0) return;
       if (conflicts < minimumConflicts) {
         minimumConflicts = conflicts;

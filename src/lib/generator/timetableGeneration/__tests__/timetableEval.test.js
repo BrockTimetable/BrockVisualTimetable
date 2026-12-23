@@ -252,6 +252,25 @@ describe("timetable correctness evaluation", () => {
     ]);
   });
 
+  it.each([
+    [
+      "fallback-internal-clash",
+      ["2001/1002"],
+      ["FIXED MAIN 2001", "CHOICE MAIN 1002"],
+    ],
+    ["fallback-only-internal-clash", [], null],
+  ])(
+    "excludes internally clashing options in %s",
+    (id, schedules, pinTargets) => {
+      const workload = workloads.find((entry) => entry.id === id);
+      const { timetables, metrics, signals } = runScenario(workload);
+      expect(metrics.validTimetablesFound).toBe(0);
+      expect(timetables.map(selectedSections)).toEqual(schedules);
+      expect(timetables.every(({ hasConflicts }) => hasConflicts)).toBe(true);
+      expect(signals.conflict?.pinTargets ?? null).toEqual(pinTargets);
+    },
+  );
+
   it("returns the empty calendar for a course with no eligible sections", () => {
     const result = runScenario({
       courses: [course("FIRST", [section("1001")]), course("UNAVAILABLE", [])],
