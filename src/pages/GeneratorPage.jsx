@@ -534,8 +534,8 @@ function GeneratorPageContent() {
   }, []);
 
   return (
-    <div className="generator-page min-h-screen bg-background">
-      <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-5">
+    <div className="generator-page flex min-h-dvh flex-col bg-background">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-3 sm:px-5">
         <NavbarComponent />
         <ShareFeatureBanner />
         <div className="pb-8 md:grid md:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] md:items-start md:gap-4">
