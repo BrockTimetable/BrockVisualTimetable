@@ -590,25 +590,23 @@ function GeneratorPageContent() {
                 term={term}
                 setTerm={setTerm}
               />
-              <div className="mt-4">
-                <InputFormBottomComponent
-                  addedCourses={addedCourses}
-                  setAddedCourses={setAddedCourses}
-                  setTimetables={setTimetables}
-                  timetables={timetables}
-                  durations={durations}
-                  sortOption={sortOption}
-                  shareExportPending={shareExportPending}
-                  displayedTimetable={currentTimetable}
-                  onShareComplete={(timetableUrl) => {
-                    copiedTimetableStateRef.current = new URL(
-                      timetableUrl,
-                    ).searchParams.get("s");
-                    setShareComplete(true);
-                  }}
-                  onExportComplete={() => setShareComplete(true)}
-                />
-              </div>
+              <InputFormBottomComponent
+                addedCourses={addedCourses}
+                setAddedCourses={setAddedCourses}
+                setTimetables={setTimetables}
+                timetables={timetables}
+                durations={durations}
+                sortOption={sortOption}
+                shareExportPending={shareExportPending}
+                displayedTimetable={currentTimetable}
+                onShareComplete={(timetableUrl) => {
+                  copiedTimetableStateRef.current = new URL(
+                    timetableUrl,
+                  ).searchParams.get("s");
+                  setShareComplete(true);
+                }}
+                onExportComplete={() => setShareComplete(true)}
+              />
             </div>
           </aside>
           <main className="mt-3 min-w-0 md:mt-0">

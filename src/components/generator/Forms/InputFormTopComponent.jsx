@@ -281,7 +281,7 @@ export default function InputFormTop({
   };
 
   return (
-    <div className="space-y-4">
+    <>
       <CourseOptions
         term={term}
         timetableType={timetableType}
@@ -298,7 +298,7 @@ export default function InputFormTop({
         sortChoice={sortOption}
         handleSortChange={handleSortChange}
       />
-    </div>
+    </>
   );
 }
 

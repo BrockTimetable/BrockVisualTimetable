@@ -27,7 +27,7 @@ export default function InputFormBottomComponent({
   };
 
   return (
-    <div className="space-y-4">
+    <>
       {showCourses && addedCourses.length > 0 && (
         <CourseList
           addedCourses={addedCourses}
@@ -45,7 +45,7 @@ export default function InputFormBottomComponent({
           onExportComplete={onExportComplete}
         />
       )}
-    </div>
+    </>
   );
 }
 
