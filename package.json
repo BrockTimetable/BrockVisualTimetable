@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "cross-env VITE_API_BASE_URL=https://brocktimetable.connorbernard.com/api vite",
