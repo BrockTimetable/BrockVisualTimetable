@@ -111,8 +111,8 @@ function GuidePage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center">
-      <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-5">
+    <div className="flex min-h-dvh flex-col">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-3 sm:px-5">
         <NavbarComponent />
         <div className="mx-auto w-full max-w-[960px] px-2 py-4 sm:px-4">
           <div className="space-y-4">
