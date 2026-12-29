@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { trackCalendarExportCompleted } from "@/lib/metrics";
 import { describeOption } from "@/lib/webmcp/scheduleOptions";
 import {
   createCalendarEvents,
@@ -12,6 +13,10 @@ import { loadScenario, runScenario } from "../__eval__/runScenario";
 import { resolveLegacyLinkSelection } from "../legacyLinkSelection";
 import { timetableAt } from "../packedTimetables";
 import { generatePacked } from "../workerOperations";
+
+vi.mock("@/lib/metrics", () => ({
+  trackCalendarExportCompleted: vi.fn(),
+}));
 
 function runSync(scenario) {
   const { timetables, metrics, signals } = runScenario(scenario);
@@ -165,6 +170,10 @@ it("exports prefixed meeting times as Toronto wall-clock times", async () => {
     expect(calendar).toContain("DTSTART;TZID=America/Toronto:20250908T080000");
     expect(calendar).toContain("DTEND;TZID=America/Toronto:20250908T083000");
     expect(calendar).not.toContain("SUMMARY:ONLINE");
+    expect(trackCalendarExportCompleted).toHaveBeenCalledWith({
+      courseCount: 2,
+      durationCount: 1,
+    });
   } finally {
     capture.mockRestore();
     vi.unstubAllGlobals();

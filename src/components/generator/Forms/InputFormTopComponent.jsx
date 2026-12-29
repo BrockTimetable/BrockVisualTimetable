@@ -241,14 +241,16 @@ export default function InputFormTop({
       timetableType,
       courseCount: updatedCourseCount,
     });
-    const validTimetables = await requestTimetables(sortOption, setTimetables);
-    if (!validTimetables) return;
+    const results = await requestTimetables(sortOption, setTimetables);
+    if (!results) return;
+    const resultCount = results.at(0)?.hasConflicts ? 0 : results.length;
     trackScheduleGenerated({
       trigger: "course_added",
+      term,
+      timetableType,
       courseCount: updatedCourseCount,
-      resultCount: validTimetables.length,
+      resultCount,
       sortOption,
-      hasResults: validTimetables.length > 0,
     });
   };
 

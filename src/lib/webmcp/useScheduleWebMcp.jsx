@@ -1006,7 +1006,7 @@ export function useScheduleWebMcp({
             };
           }
           updateExportData(candidate.timetable);
-          exportCal({ durationCount: stateRef.current.timetables.length });
+          exportCal();
           return {
             exportedOptionId: candidate.id,
             filename: "BrockTimetable.ics",

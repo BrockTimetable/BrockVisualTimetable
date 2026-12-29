@@ -254,6 +254,14 @@ describe("generator feature interactions", () => {
     });
     expect(setTimetables).toHaveBeenCalledWith(generatedTimetables);
     expect(setSelectedDuration).toHaveBeenCalledWith(duration);
+    expect(mocks.trackScheduleGenerated).toHaveBeenCalledWith({
+      trigger: "course_added",
+      term: "FW",
+      timetableType: "UG",
+      courseCount: 1,
+      resultCount: generatedTimetables.length,
+      sortOption: "default",
+    });
   });
 
   it("removes a course and regenerates the timetable results", async () => {
@@ -366,7 +374,7 @@ describe("generator feature interactions", () => {
       screen.getByRole("button", { name: "Export .ics file" }),
     );
 
-    expect(mocks.exportCal).toHaveBeenCalledWith({ durationCount: 1 });
+    expect(mocks.exportCal).toHaveBeenCalledOnce();
     expect(onExportComplete).toHaveBeenCalledOnce();
   });
 

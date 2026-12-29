@@ -62,7 +62,7 @@ export default function ExportCalendarButton({
     if (!isCurrent(snapshot)) return;
     if (snapshot.displayedTimetable)
       updateExportData(snapshot.displayedTimetable);
-    exportCal({ durationCount: durations.length });
+    exportCal();
     onExportComplete?.();
   };
 

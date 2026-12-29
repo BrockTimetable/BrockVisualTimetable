@@ -16,7 +16,11 @@ const cleanParams = (params) =>
 export const initializeAnalytics = () => {
   if (!isAnalyticsEnabled || initialized) return;
 
-  ReactGA.initialize(GA_MEASUREMENT_ID);
+  // Route components send page views. Schedule edits also change the URL, so
+  // browser-history page views are disabled in the GA4 web stream.
+  ReactGA.initialize(GA_MEASUREMENT_ID, {
+    gtagOptions: { send_page_view: false },
+  });
   initialized = true;
 };
 
@@ -67,10 +71,11 @@ export const trackCourseAddResult = ({
 
 export const trackScheduleGenerated = ({
   trigger,
+  term,
+  timetableType,
   courseCount,
   resultCount,
   sortOption,
-  hasResults,
 }) => {
   if (!isAnalyticsEnabled) return;
 
@@ -79,10 +84,12 @@ export const trackScheduleGenerated = ({
     "schedule_generated",
     cleanParams({
       trigger,
+      term,
+      timetable_type: timetableType,
       course_count: courseCount,
       result_count: resultCount,
       sort_option: sortOption,
-      has_results: hasResults,
+      has_results: resultCount > 0 ? "true" : "false",
     }),
   );
 };
