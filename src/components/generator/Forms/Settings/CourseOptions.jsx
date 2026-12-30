@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import PropTypes from "prop-types";
 import { Button } from "@/components/ui/button";
 import { getNameList } from "@/lib/generator/fetchData";
@@ -89,6 +90,28 @@ function CoursePicker({ term, timetableType, addCourse }) {
     if (await addCourse(course)) setValue("");
   }
 
+  if (result.status === "loading") {
+    return (
+      <>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full justify-between transition-none"
+          disabled
+        >
+          Search and add a course
+          <LoaderCircle
+            aria-hidden="true"
+            className="ml-2 h-4 w-4 shrink-0 motion-safe:animate-spin"
+          />
+        </Button>
+        <span role="status" className="sr-only">
+          Loading courses…
+        </span>
+      </>
+    );
+  }
+
   if (result.status === "error") {
     return (
       <div className="flex min-h-10 items-center justify-between gap-2">
@@ -118,9 +141,7 @@ function CoursePicker({ term, timetableType, addCourse }) {
       role="status"
       className="flex min-h-10 items-center text-sm text-muted-foreground"
     >
-      {result.status === "loading"
-        ? "Loading courses…"
-        : "No courses are available for this selection."}
+      No courses are available for this selection.
     </p>
   );
 }

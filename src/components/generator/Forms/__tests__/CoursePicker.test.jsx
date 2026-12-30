@@ -43,7 +43,9 @@ function form(term = "FW", timetableType = "UG") {
 }
 
 function openSearch() {
-  return userEvent.click(screen.getByText("Search and add a course"));
+  return userEvent.click(
+    screen.getByRole("combobox", { name: "Search and add a course" }),
+  );
 }
 
 describe("course picker requests", () => {
@@ -115,7 +117,7 @@ describe("course picker requests", () => {
       .mockReturnValueOnce(current.promise);
 
     const { rerender } = render(form());
-    await screen.findByText("Search and add a course");
+    await screen.findByRole("combobox", { name: "Search and add a course" });
     await openSearch();
     await userEvent.type(
       screen.getByPlaceholderText("Search by code or course name..."),
@@ -125,6 +127,9 @@ describe("course picker requests", () => {
 
     rerender(form("SU"));
     expect(screen.getByRole("status").textContent).toBe("Loading courses…");
+    expect(
+      screen.getByRole("button", { name: "Search and add a course" }).disabled,
+    ).toBe(true);
     expect(screen.queryByText(fallCourse)).toBeNull();
     expect(
       screen.queryByText("No courses are available for this selection."),
@@ -137,7 +142,7 @@ describe("course picker requests", () => {
 
     getNameList.mockResolvedValueOnce([fallCourse]);
     rerender(form());
-    await screen.findByText("Search and add a course");
+    await screen.findByRole("combobox", { name: "Search and add a course" });
     await openSearch();
     expect(
       screen.getByPlaceholderText("Search by code or course name...").value,
