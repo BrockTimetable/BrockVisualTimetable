@@ -25,7 +25,7 @@ jobs:
       - name: Run UI interaction tests
         run: |
           echo "Running UI Interaction Tests..."
-          npx vitest run src/components/generator/Calendar/__tests__/CalendarComponent.test.jsx src/components/generator/Forms/__tests__/GeneratorFeatureInteractions.test.jsx --testTimeout=3000 --reporter verbose || {
+          npx vitest run src/components/generator/Calendar/__tests__/CalendarComponent.test.jsx src/components/generator/Forms/__tests__/GeneratorFeatureInteractions.test.jsx src/components/generator/Forms/__tests__/CoursePicker.test.jsx --testTimeout=3000 --reporter verbose || {
             echo "❌ UI interaction tests failed!";
             exit 1;
           }
