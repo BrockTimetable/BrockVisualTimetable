@@ -119,7 +119,7 @@ export default function CourseListItemComponent({
                 </span>
                 <ChevronDown
                   className={cn(
-                    "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                    "h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out",
                     open && "rotate-180",
                   )}
                 />
@@ -137,8 +137,8 @@ export default function CourseListItemComponent({
               <Trash2 />
             </Button>
           </div>
-          <CollapsibleContent className="border-t border-border/60 px-3 py-2.5">
-            <dl className="workspace-body grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2">
+          <CollapsibleContent className="overflow-hidden motion-safe:data-[state=closed]:animate-collapsible-up motion-safe:data-[state=open]:animate-collapsible-down">
+            <dl className="workspace-body grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-border/60 px-3 py-2.5">
               <dt className="text-muted-foreground">Instructor</dt>
               <dd className="min-w-0 whitespace-normal break-words text-foreground">
                 {courseDetail?.instructor || "N/A"}
