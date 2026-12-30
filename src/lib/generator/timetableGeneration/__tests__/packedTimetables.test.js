@@ -133,6 +133,70 @@ describe("worker timetable results", () => {
     },
   );
 
+  it("clears a previous conflict when regeneration fails", async () => {
+    const first = course("TEST1P01", [section("1001")]);
+    const second = course("TEST1P02", [section("2001")]);
+    const emit = vi.spyOn(eventBus, "emit");
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    let fail = false;
+    vi.stubGlobal(
+      "Worker",
+      class {
+        postMessage({ operation, payload }) {
+          queueMicrotask(() => {
+            if (fail) {
+              this.onerror({ message: "Injected worker failure" });
+              return;
+            }
+            const [result] = runWorkerOperation(operation, payload);
+            this.onmessage({ data: { result } });
+          });
+        }
+        terminate() {}
+      },
+    );
+    try {
+      loadScenario({ courses: [first, second], blocked: { M: [0] } });
+      const fallback = await requestTimetables("default");
+      expect(fallback.at(0).hasConflicts).toBe(true);
+      expect(emit).toHaveBeenCalledWith("overridden", true);
+      expect(emit).toHaveBeenCalledWith("conflict", expect.any(Object));
+
+      emit.mockClear();
+      loadScenario({ courses: [first] });
+      fail = true;
+      const publish = vi.fn();
+      expect(await requestTimetables("default", publish)).toBeNull();
+      expect(publish).toHaveBeenCalledWith([]);
+      expect(emit.mock.calls.filter(([event]) => event === "conflict")).toEqual(
+        [["conflict", null]],
+      );
+      expect(emit).toHaveBeenCalledWith("overridden", false);
+      expect(emit.mock.calls.filter(([event]) => event === "snackbar")).toEqual(
+        [
+          [
+            "snackbar",
+            {
+              message: expect.stringContaining("search did not complete"),
+              variant: "error",
+            },
+          ],
+        ],
+      );
+
+      fail = false;
+      const results = await requestTimetables("default", publish);
+      expect(results).toHaveLength(1);
+      expect(results.at(0).hasConflicts).toBeFalsy();
+      expect(publish).toHaveBeenLastCalledWith(results);
+    } finally {
+      vi.unstubAllGlobals();
+      logError.mockRestore();
+      emit.mockRestore();
+      loadScenario({});
+    }
+  });
+
   it("restores an older Biology link to the sections at its deployed rank", () => {
     const workload = workloads.find(
       ({ id }) => id === "brock-biological-sciences-winter-2027",

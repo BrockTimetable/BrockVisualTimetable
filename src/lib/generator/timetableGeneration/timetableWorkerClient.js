@@ -259,9 +259,11 @@ export async function requestTimetables(
   } catch (error) {
     if (controller === activeGeneration && error.name !== "AbortError") {
       console.error("Timetable generation failed:", error);
+      clearOverriddenFlag();
+      clearConflictFlag();
       eventBus.emit("snackbar", {
         message:
-          "Could not generate a timetable. Try changing the course or section selection.",
+          "The timetable search did not complete. Change the course or section selection to try again.",
         variant: "error",
       });
       publish?.([]);
