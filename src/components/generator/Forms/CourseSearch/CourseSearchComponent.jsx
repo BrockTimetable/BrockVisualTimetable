@@ -18,7 +18,6 @@ import {
 } from "@/components/ui/popover";
 
 export default function CourseSearchComponent({
-  onCourseCodeChange,
   courseOptions,
   onEnterPress,
   value,
@@ -132,7 +131,6 @@ export default function CourseSearchComponent({
 
   const handleSelectOption = (option) => {
     setValue(option.label);
-    onCourseCodeChange(null, option.label);
     setOpen(false);
     onEnterPress(option.label);
   };
@@ -161,6 +159,7 @@ export default function CourseSearchComponent({
           id="courseSearchTrigger"
           variant="outline"
           role="combobox"
+          aria-label="Search and add a course"
           aria-expanded={open}
           aria-controls="course-search-list"
           className="w-full justify-between transition-none"
@@ -174,11 +173,7 @@ export default function CourseSearchComponent({
           <CommandInput
             placeholder="Search by code or course name..."
             value={value}
-            onValueChange={(newValue) => {
-              const nextValue = newValue || "";
-              setValue(nextValue);
-              onCourseCodeChange(null, nextValue);
-            }}
+            onValueChange={setValue}
             onKeyDown={handleInputKeyDown}
           />
           <CommandList
@@ -223,7 +218,6 @@ export default function CourseSearchComponent({
 }
 
 CourseSearchComponent.propTypes = {
-  onCourseCodeChange: PropTypes.func.isRequired,
   courseOptions: PropTypes.arrayOf(
     PropTypes.oneOfType([
       PropTypes.string,

@@ -323,7 +323,6 @@ describe("generator feature interactions", () => {
   });
 
   it("searches course options and selects the first match with Enter", async () => {
-    const onCourseCodeChange = vi.fn();
     const onEnterPress = vi.fn();
 
     function SearchHarness() {
@@ -331,7 +330,6 @@ describe("generator feature interactions", () => {
 
       return (
         <CourseSearchComponent
-          onCourseCodeChange={onCourseCodeChange}
           courseOptions={[
             {
               label: "DATA 1P98 D2",
@@ -356,7 +354,7 @@ describe("generator feature interactions", () => {
     );
     await userEvent.keyboard("{Enter}");
 
-    expect(onCourseCodeChange).toHaveBeenLastCalledWith(null, "DATA 1P98 D2");
+    expect(screen.getByText("DATA 1P98 D2")).toBeTruthy();
     expect(onEnterPress).toHaveBeenCalledWith("DATA 1P98 D2");
   });
 

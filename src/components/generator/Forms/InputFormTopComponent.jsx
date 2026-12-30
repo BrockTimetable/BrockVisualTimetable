@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useRef } from "react";
 import PropTypes from "prop-types";
 import { useSnackbar } from "notistack";
 
@@ -6,7 +6,7 @@ import MultiLineSnackbar from "@/components/sitewide/MultiLineSnackbar";
 
 import { storeCourseData } from "@/lib/generator/courseData";
 import { trackCourseAddResult, trackScheduleGenerated } from "@/lib/metrics";
-import { getCourse, getNameList } from "@/lib/generator/fetchData";
+import { getCourse } from "@/lib/generator/fetchData";
 import { requestTimetables } from "@/lib/generator/timetableGeneration/timetableWorkerClient";
 import { addPinnedComponent } from "@/lib/generator/pinnedComponents";
 
@@ -27,41 +27,10 @@ export default function InputFormTop({
   setTerm,
 }) {
   const { enqueueSnackbar } = useSnackbar();
-  const [courseValue, setCourseValue] = useState("");
-  const [courseOptions, setCourseOptions] = useState([]);
   const requestBlock = useRef(false);
 
-  useEffect(() => {
-    const fetchCourseOptions = async () => {
-      if (term === "NOVALUE" || timetableType === "NOVALUE") return;
-      try {
-        const courses = await getNameList(timetableType, term);
-        setCourseOptions(courses);
-      } catch (error) {
-        console.error("Error fetching course list:", error);
-        enqueueSnackbar(
-          <MultiLineSnackbar message="Error fetching course list." />,
-          { variant: "error" },
-        );
-      }
-    };
-
-    fetchCourseOptions();
-  }, [term, timetableType, enqueueSnackbar]);
-
-  const handleTableChange = (selectedTable) => setTimetableType(selectedTable);
-  const handleTermChange = (selectedTerm) => setTerm(selectedTerm);
-  const handleCourseCodeChange = (e, value) => {
-    setCourseValue(value || "");
-  };
-  const handleSetCourseValue = (value) => {
-    setCourseValue(value || "");
-  };
-
-  const addCourse = async (overrideValue) => {
-    const upperCode = ((overrideValue ?? courseValue) || "")
-      .trim()
-      .toUpperCase();
+  const addCourse = async (value) => {
+    const upperCode = (value || "").trim().toUpperCase();
     const validationFailureReason = getValidationFailureReason(upperCode);
     if (validationFailureReason) {
       trackCourseAddFailure({
@@ -110,8 +79,7 @@ export default function InputFormTop({
         upperCode,
         courseMetadata,
       );
-      // Clear input after a successful add
-      setCourseValue("");
+      return true;
     } catch (error) {
       trackCourseAddFailure({
         failureReason: "fetch_error",
@@ -287,12 +255,8 @@ export default function InputFormTop({
       <CourseOptions
         term={term}
         timetableType={timetableType}
-        courseOptions={courseOptions}
-        courseValue={courseValue}
-        handleTableChange={handleTableChange}
-        handleTermChange={handleTermChange}
-        handleCourseCodeChange={handleCourseCodeChange}
-        setCourseValue={handleSetCourseValue}
+        handleTableChange={setTimetableType}
+        handleTermChange={setTerm}
         addCourse={addCourse}
         selectsDisabled={addedCourses.length > 0}
       />
