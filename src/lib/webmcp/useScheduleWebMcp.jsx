@@ -201,6 +201,7 @@ const blocksSchema = {
 };
 
 export function useScheduleWebMcp({
+  enabled = true,
   timetables,
   setTimetables,
   addedCourses,
@@ -440,7 +441,7 @@ export function useScheduleWebMcp({
 
   useEffect(() => {
     const modelContext = document.modelContext;
-    if (!modelContext?.registerTool) return undefined;
+    if (!enabled || !modelContext?.registerTool) return undefined;
     trackWebMcpAvailable();
 
     const tools = [
@@ -1029,6 +1030,7 @@ export function useScheduleWebMcp({
     // on every timetable change would withdraw tools during agent execution.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    enabled,
     onTimeBlockChange,
     setAddedCourses,
     setCurrentTimetableIndex,

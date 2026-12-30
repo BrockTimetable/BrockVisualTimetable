@@ -4,18 +4,22 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
   "https://brocktimetable.connorbernard.com/api";
 
-const fetchData = async (endpoint, params) => {
+const fetchData = async (endpoint, params, signal) => {
   try {
-    const response = await axios.get(`${API_BASE_URL}/${endpoint}`, { params });
+    const response = await axios.get(`${API_BASE_URL}/${endpoint}`, {
+      params,
+      signal,
+    });
     return response.data;
   } catch (error) {
-    console.error(`Error fetching data from ${endpoint}:`, error);
+    if (!signal?.aborted)
+      console.error(`Error fetching data from ${endpoint}:`, error);
     throw error;
   }
 };
 
-export const getCourse = async (courseCode, timetableType, session) => {
-  return fetchData("getCourse", { courseCode, timetableType, session });
+export const getCourse = async (courseCode, timetableType, session, signal) => {
+  return fetchData("getCourse", { courseCode, timetableType, session }, signal);
 };
 
 export const getNameList = (timetableType, session) => {
