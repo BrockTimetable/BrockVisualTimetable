@@ -108,11 +108,14 @@ export default function CalendarComponent({
   const hasSelectedCourses = Object.keys(getCourseData()).length > 0;
   const expectedViewStart =
     getDurationViewRange(selectedDuration)?.start.getTime();
-  const displayedTimetable =
+  const displayPending =
     viewPending ||
-    (expectedViewStart && viewRange?.start.getTime() !== expectedViewStart)
-      ? null
-      : (visibleTimetables.at(currentTimetableIndex) ?? null);
+    Boolean(
+      expectedViewStart && viewRange?.start.getTime() !== expectedViewStart,
+    );
+  const displayedTimetable = displayPending
+    ? null
+    : (visibleTimetables.at(currentTimetableIndex) ?? null);
   const noTimetablesGenerated =
     !generationPending && !viewPending && noSchedules && hasSelectedCourses;
   const showBlankState =
@@ -352,6 +355,7 @@ export default function CalendarComponent({
       duration: selectedDuration,
       index: currentTimetableIndex,
       timetable: displayedTimetable,
+      pending: displayPending,
     });
   }, [
     onDisplayedTimetableChange,
@@ -359,6 +363,7 @@ export default function CalendarComponent({
     selectedDuration,
     currentTimetableIndex,
     displayedTimetable,
+    displayPending,
   ]);
 
   useEffect(() => {

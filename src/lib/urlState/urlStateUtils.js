@@ -23,37 +23,39 @@ export function extractPinnedSectionIds(
 }
 
 // Reconstruct full pin strings ("COSC1P02 MAIN 3591102") from bare section IDs
-// by looking each one up in the already-fetched course data. allFound is false
-// if any ID is missing (course no longer offers that section).
-export function buildPinStringsFromIds(sectionIds, courseData) {
-  const idMap = {};
-  Object.values(courseData).forEach((course) => {
-    const cc = course.courseCode;
-    course.sections?.forEach((s) => {
-      idMap[s.id] = { courseCode: cc, type: "MAIN" };
-    });
-    course.labs?.forEach((s) => {
-      idMap[s.id] = { courseCode: cc, type: "LAB" };
-    });
-    course.tutorials?.forEach((s) => {
-      idMap[s.id] = { courseCode: cc, type: "TUT" };
-    });
-    course.seminars?.forEach((s) => {
-      idMap[s.id] = { courseCode: cc, type: "SEM" };
-    });
-  });
+// by looking each one up in the already-fetched course data.
+export function buildPinStringsFromIds(sectionIds, courses) {
+  const idMap = new Map();
+  const types = {
+    sections: "MAIN",
+    labs: "LAB",
+    tutorials: "TUT",
+    seminars: "SEM",
+  };
+  for (const { course, duration } of courses) {
+    for (const [key, type] of Object.entries(types)) {
+      for (const section of course[key]) {
+        if (section.schedule.duration === duration) {
+          idMap.set(
+            String(section.id),
+            `${course.courseCode} ${type} ${section.id}`,
+          );
+        }
+      }
+    }
+  }
 
   const pinStrings = [];
-  let allFound = true;
+  const missingPinIds = [];
   sectionIds.forEach((id) => {
-    if (idMap[id]) {
-      const { courseCode, type } = idMap[id];
-      pinStrings.push(`${courseCode} ${type} ${id}`);
+    const match = idMap.get(String(id));
+    if (match) {
+      pinStrings.push(match);
     } else {
-      allFound = false;
+      missingPinIds.push(id);
     }
   });
-  return { pinStrings, allFound };
+  return { pinStrings, missingPinIds };
 }
 
 // "COSC 1P02 D2" -> { cleanCourseCode: "COSC1P02", duration: "2" }
@@ -78,10 +80,7 @@ export function buildDurationLabel(courseData, durationCode) {
   return null;
 }
 
-// Encode the current state and silently replace the URL. Clears ?s= when there
-// are no courses. Uses history.replaceState (never pushState) so the back button
-// never walks through timetable states.
-export function syncUrlToState({
+export function createPlanState({
   addedCourses,
   sortOption,
   currentTimetableIndex,
@@ -92,14 +91,6 @@ export function syncUrlToState({
   selectedDuration,
   courseColors,
 }) {
-  const url = new URL(window.location.href);
-
-  if (!addedCourses.length) {
-    url.searchParams.delete("s");
-    history.replaceState(null, "", url);
-    return;
-  }
-
   const sortMap = { sortByWaitingTime: "w", minimizeClassDays: "d" };
 
   // Only the duration *code* is stored; the date range is rebuilt from course
@@ -122,8 +113,7 @@ export function syncUrlToState({
     }
   });
 
-  const state = {
-    v: 4,
+  return {
     tt: timetableType,
     term,
     c: addedCourses,
@@ -140,12 +130,31 @@ export function syncUrlToState({
     sd: durationCode,
     col: colorOverrides,
   };
+}
 
+export function tryEncodePlanState(state) {
   try {
-    url.searchParams.set("s", encodeState(state));
-    history.replaceState(null, "", url);
-  } catch (e) {
-    // Non-fatal — URL just won't update.
-    console.warn("URL state sync failed", e);
+    return encodeState(state);
+  } catch (error) {
+    console.warn("Could not encode timetable state", error);
+    return undefined;
+  }
+}
+
+export function syncUrlToState(plan) {
+  const state = createPlanState(plan);
+  const encoded = state.c.length ? tryEncodePlanState(state) : null;
+  if (encoded !== undefined) syncEncodedPlanUrl(encoded);
+}
+
+export function syncEncodedPlanUrl(encoded) {
+  const url = new URL(window.location.href);
+  try {
+    if (encoded !== null) url.searchParams.set("s", encoded);
+    else url.searchParams.delete("s");
+    if (url.href !== window.location.href)
+      history.replaceState(history.state, "", url);
+  } catch (error) {
+    console.warn("URL state sync failed", error);
   }
 }
