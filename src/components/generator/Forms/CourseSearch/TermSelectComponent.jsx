@@ -27,7 +27,9 @@ export default function TermSelectComponent({
           <SelectItem value="SP" disabled>
             Spring 2026
           </SelectItem>
-          <SelectItem value="SU">Summer 2026</SelectItem>
+          <SelectItem value="SU" disabled>
+            Summer 2026
+          </SelectItem>
         </SelectContent>
       </Select>
     </div>
