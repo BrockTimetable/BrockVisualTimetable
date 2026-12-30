@@ -3,7 +3,6 @@ import TimeTableSelectComponent from "../CourseSearch/TimeTableSelectComponent";
 import TermSelectComponent from "../CourseSearch/TermSelectComponent";
 import CourseSearchComponent from "../CourseSearch/CourseSearchComponent";
 import BorderBox from "../../UI/BorderBox";
-import TimetableFreshness from "./TimetableFreshness";
 
 export default function CourseOptions({
   term,
@@ -30,16 +29,6 @@ export default function CourseOptions({
           onTermChange={handleTermChange}
           disabled={selectsDisabled}
         />
-        {term &&
-          term !== "NOVALUE" &&
-          timetableType &&
-          timetableType !== "NOVALUE" && (
-            <TimetableFreshness
-              key={`${timetableType}:${term}`}
-              timetableType={timetableType}
-              term={term}
-            />
-          )}
         <CourseSearchComponent
           onCourseCodeChange={handleCourseCodeChange}
           courseOptions={courseOptions}

@@ -8,6 +8,25 @@ const refreshDateFormat = new Intl.DateTimeFormat("en-CA", {
 });
 
 export default function TimetableFreshness({ timetableType, term }) {
+  if (
+    !term ||
+    term === "NOVALUE" ||
+    !timetableType ||
+    timetableType === "NOVALUE"
+  ) {
+    return null;
+  }
+
+  return (
+    <RefreshStatus
+      key={`${timetableType}:${term}`}
+      timetableType={timetableType}
+      term={term}
+    />
+  );
+}
+
+function RefreshStatus({ timetableType, term }) {
   const [refreshedAt, setRefreshedAt] = useState(undefined);
 
   useEffect(() => {
@@ -53,3 +72,5 @@ TimetableFreshness.propTypes = {
   timetableType: PropTypes.string.isRequired,
   term: PropTypes.string.isRequired,
 };
+
+RefreshStatus.propTypes = TimetableFreshness.propTypes;
