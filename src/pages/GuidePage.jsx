@@ -20,6 +20,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+const GUIDE_TITLE = "Brock Course Registration Guide | Brock Visual TimeTable";
+
 function GuideImage({ src, alt }) {
   return (
     <Dialog>
@@ -59,7 +61,7 @@ GuideImage.propTypes = {
 function GuidePage() {
   const location = useLocation();
   usePageMeta({
-    title: "Brock Course Registration Guide | Brock Visual TimeTable",
+    title: GUIDE_TITLE,
     description:
       "A student-written guide to finding Brock University courses, understanding course codes, planning a timetable, and preparing for registration.",
     url: "https://brocktimetable.com/guide",
@@ -68,7 +70,7 @@ function GuidePage() {
   useEffect(() => {
     trackPageView({
       page: "Guide",
-      title: "Brock Visual Guide",
+      title: GUIDE_TITLE,
     });
   }, []);
 

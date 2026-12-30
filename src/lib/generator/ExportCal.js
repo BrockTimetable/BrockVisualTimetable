@@ -9,8 +9,10 @@ import {
 } from "./timetableGeneration/utils/timeUtils";
 
 let cachedTimetableData;
-export function exportCal({ durationCount } = {}) {
-  const blob = new Blob([generateICSFileData()], { type: "text/calendar" });
+export function exportCal() {
+  const courses = cachedTimetableData.courses;
+  const { calendarData, durationCount } = generateICSFileData(courses);
+  const blob = new Blob([calendarData], { type: "text/calendar" });
   const url = URL.createObjectURL(blob);
 
   const a = document.createElement("a");
@@ -24,12 +26,13 @@ export function exportCal({ durationCount } = {}) {
   URL.revokeObjectURL(url);
 
   trackCalendarExportCompleted({
-    courseCount: cachedTimetableData?.courses?.length,
+    courseCount: courses.length,
     durationCount,
   });
 }
 
-function generateICSFileData() {
+function generateICSFileData(courses) {
+  const exportedDurations = new Set();
   let ICSData =
     "BEGIN:VCALENDAR\n" +
     "VERSION:2.0\n" +
@@ -53,15 +56,20 @@ function generateICSFileData() {
     "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\n" +
     "END:STANDARD\n" +
     "END:VTIMEZONE\n";
-  for (const course of cachedTimetableData.courses) {
+  for (const course of courses) {
     const { courseCode, mainComponents, secondaryComponents } = course;
     const { lab, seminar, tutorial } = secondaryComponents ?? {};
     for (const component of [...mainComponents, lab, seminar, tutorial]) {
-      if (component) ICSData += addComponent(component, courseCode);
+      if (!component) continue;
+      const eventData = addComponent(component, courseCode);
+      if (!eventData) continue;
+      ICSData += eventData;
+      const { duration } = component.schedule;
+      if (duration != null) exportedDurations.add(String(duration));
     }
   }
   ICSData = ICSData + "END:VCALENDAR";
-  return ICSData;
+  return { calendarData: ICSData, durationCount: exportedDurations.size };
 }
 
 function findPreciseEventLocalTime(baseTimestamp, daysArray, minutes) {
