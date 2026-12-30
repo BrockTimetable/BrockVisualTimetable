@@ -26,6 +26,15 @@ export const getNameList = (timetableType, session) => {
   return fetchData("getNameList", { timetableType, session });
 };
 
+export const getDataFreshness = async (timetableType, session, signal) => {
+  const response = await axios.get(`${API_BASE_URL}/dataFreshness`, {
+    params: { timetableType, session },
+    signal,
+    timeout: 5000,
+  });
+  return response.data;
+};
+
 export const submitFeedback = async (feedback) => {
   const response = await axios.post(`${API_BASE_URL}/feedback`, feedback);
   return response.data;

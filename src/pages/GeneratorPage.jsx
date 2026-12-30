@@ -62,6 +62,7 @@ import {
 } from "@/lib/urlState/urlStateUtils";
 import eventBus from "@/lib/eventBus";
 import FooterComponent from "@/components/sitewide/FooterComponent";
+import TimetableFreshness from "@/components/generator/TimetableFreshness";
 import ShareFeatureBanner from "@/components/sitewide/ShareFeatureBanner";
 import { usePageMeta } from "@/lib/usePageMeta";
 import { useScheduleWebMcp } from "@/lib/webmcp/useScheduleWebMcp";
@@ -697,7 +698,9 @@ function GeneratorPageContent() {
           conflictInfo={conflictInfo}
           onRemoveCourse={handleRemoveConflictCourse}
         />
-        <FooterComponent />
+        <FooterComponent>
+          <TimetableFreshness timetableType={timetableType} term={term} />
+        </FooterComponent>
       </div>
     </div>
   );

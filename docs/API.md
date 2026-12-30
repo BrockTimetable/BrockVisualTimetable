@@ -140,3 +140,17 @@ curl "https://api.brocktimetable.com/api/dataAge?timetableType=UG&session=FW"
 ```
 {"dataAge":"9/13/2024, 10:27:00 AM"}
 ```
+
+### 4. Get Timetable Freshness
+
+`GET /api/dataFreshness?timetableType=UG&session=FW` returns the active
+snapshot's collection start time as a UTC ISO 8601 timestamp.
+
+```json
+{ "refreshedAt": "2026-12-02T01:00:00.000Z" }
+```
+
+The API returns `{"refreshedAt":null}` when no collection timestamp is
+available, including for legacy imports. The planner displays the date in
+the `America/Toronto` time zone and can still load courses if the endpoint
+is unavailable on an older backend.
